@@ -1615,7 +1615,79 @@
       fill: 'forwards'
     }));
 
-    // 4. Spark explosion
+    // 4. Flame tongues peel away from the beam in staggered, flickering bursts.
+    // Geometry inherits the container scale once, including in Lite mode.
+    var flameCount = settings.performanceMode ? 8 : 28;
+    var beamWidth = document.documentElement.clientWidth;
+    for (var f = 0; f < flameCount; f++) {
+      var flame = document.createElement('div');
+      var side = f % 2 ? 1 : -1;
+      var flameX = (f + Math.random() * 0.6) / flameCount * beamWidth;
+      var flameLength = 18 + Math.random() * 32;
+      var drift = (flameX < cx ? -1 : 1) * (25 + Math.random() * 65);
+      flame.style.cssText = [
+        'position:absolute', 'left:' + flameX + 'px', 'top:' + offsetY + 'px',
+        'width:' + (8 + Math.random() * 12) + 'px', 'height:' + flameLength + 'px',
+        'background:linear-gradient(0deg, #ffffff, ' + color + ' 35%, transparent)',
+        'clip-path:polygon(0 100%, 16% 58%, 5% 37%, 44% 53%, 62% 0, 76% 45%, 100% 68%, 88% 100%)',
+        'transform-origin:50% 100%', 'filter:drop-shadow(0 0 4px ' + color + ')',
+        'opacity:0', 'pointer-events:none'
+      ].join(';');
+      laserContainer.appendChild(flame);
+      var flameBase = 'translate(-50%, -100%) scaleY(' + side + ')';
+      anims.push(flame.animate([
+        { transform: flameBase + ' skewX(-18deg) scale(0.2)', opacity: 0 },
+        { transform: flameBase + ' skewX(12deg) scale(1)', opacity: 0.95, offset: 0.18 },
+        { transform: flameBase + ' translateX(' + drift * 0.35 + 'px) skewX(-22deg) scale(0.7, 1.3)', opacity: 0.8, offset: 0.48 },
+        { transform: flameBase + ' translate(' + drift + 'px, -24px) skewX(20deg) scale(0.1, 0.4)', opacity: 0 }
+      ], {
+        duration: getBeaconDuration(650), delay: getBeaconDuration((f % 7) * 65),
+        iterations: 2, easing: 'ease-out', fill: 'both'
+      }));
+    }
+
+    // Thin streaks and elliptical pressure waves make the blast read as motion.
+    var streakCount = settings.performanceMode ? 4 : 14;
+    for (var s = 0; s < streakCount; s++) {
+      var streak = document.createElement('div');
+      var direction = s % 2 ? 1 : -1;
+      var lane = (s % 2 ? -1 : 1) * (18 + Math.random() * 54);
+      streak.style.cssText = [
+        'position:absolute', 'left:' + cx + 'px', 'top:' + (offsetY + lane) + 'px',
+        'width:' + (35 + Math.random() * 85) + 'px', 'height:2px',
+        'background:linear-gradient(90deg, transparent, ' + color + ', #ffffff, transparent)',
+        'opacity:0', 'pointer-events:none'
+      ].join(';');
+      laserContainer.appendChild(streak);
+      anims.push(streak.animate([
+        { transform: 'translateX(-50%) scaleX(0.1)', opacity: 0 },
+        { transform: 'translateX(' + direction * 50 + 'px) scaleX(1)', opacity: 0.85, offset: 0.25 },
+        { transform: 'translateX(' + direction * (180 + Math.random() * 180) + 'px) scaleX(0.3)', opacity: 0 }
+      ], {
+        duration: getBeaconDuration(700), delay: getBeaconDuration(s * 45),
+        iterations: 2, easing: 'ease-out', fill: 'both'
+      }));
+    }
+    for (var r = 0; r < (settings.performanceMode ? 1 : 3); r++) {
+      var ring = document.createElement('div');
+      ring.style.cssText = [
+        'position:absolute', 'left:' + cx + 'px', 'top:' + offsetY + 'px',
+        'width:36px', 'height:90px', 'border:2px solid ' + color,
+        'border-radius:50%', 'box-shadow:0 0 8px ' + color,
+        'opacity:0', 'pointer-events:none'
+      ].join(';');
+      laserContainer.appendChild(ring);
+      anims.push(ring.animate([
+        { transform: 'translate(-50%, -50%) scale(0.2)', opacity: 0 },
+        { transform: 'translate(-50%, -50%) scale(0.7)', opacity: 0.8, offset: 0.15 },
+        { transform: 'translate(-50%, -50%) scale(3, 1.8)', opacity: 0 }
+      ], {
+        duration: getBeaconDuration(900), delay: getBeaconDuration(r * 260),
+        easing: 'cubic-bezier(0.1, 0.8, 0.2, 1)', fill: 'both'
+      }));
+    }
+
+    // 5. Tapered embers radiate out with their bright tips facing the travel direction.
     var sparkCount = settings.performanceMode ? Math.round(5 * scale) : Math.round(20 * (scale > 1 ? 1.5 : scale));
     for (var i = 0; i < sparkCount; i++) {
       var spark = document.createElement('div');
@@ -1623,9 +1695,9 @@
       spark.style.cssText = [
         'position:absolute',
         'left:' + cx + 'px', 'top:' + offsetY + 'px',
-        'width:' + size + 'px', 'height:' + size + 'px',
-        'border-radius:50%',
-        'background:#ffffff',
+        'width:' + (size * 3) + 'px', 'height:' + size + 'px',
+        'clip-path:polygon(0 50%, 65% 0, 100% 50%, 65% 100%)',
+        'background:linear-gradient(90deg, transparent, ' + color + ' 40%, #ffffff)',
         'box-shadow:0 0 10px ' + color + ', 0 0 20px ' + color,
         'pointer-events:none'
       ].join(';');
@@ -1637,8 +1709,9 @@
       var dy = Math.sin(angle) * distance;
 
       anims.push(spark.animate([
-        { transform: 'translate(-50%, -50%) translate(0, 0) scale(1.5)', opacity: 1 },
-        { transform: 'translate(-50%, -50%) translate(' + dx + 'px, ' + dy + 'px) scale(0)', opacity: 0 }
+        { transform: 'translate(-50%, -50%) rotate(' + angle + 'rad) scale(0.3)', opacity: 0 },
+        { transform: 'translate(-50%, -50%) translate(' + dx * 0.2 + 'px, ' + dy * 0.2 + 'px) rotate(' + angle + 'rad) scale(1.5, 0.7)', opacity: 1, offset: 0.15 },
+        { transform: 'translate(-50%, -50%) translate(' + dx + 'px, ' + dy + 'px) rotate(' + angle + 'rad) scale(0)', opacity: 0 }
       ], {
         duration: getBeaconDuration(1500 + Math.random() * 500),
         easing: 'cubic-bezier(0.1, 0.8, 0.2, 1)',
@@ -17363,6 +17436,12 @@
       pendingSelfWrites.splice(0, selfIndex + 1);
       return;
     }
+
+    // Keep the merge base and echo identity raw, just as on the boot read, but
+    // apply migrated values immediately when an older device syncs settings.
+    // Clone so migration does not mutate the storage event seen by other listeners.
+    nv = JSON.parse(JSON.stringify(nv));
+    OculistSettingsMigration.normalizeOcSettings(nv);
 
     var changed = false;
     var performanceModeChanged = false;
