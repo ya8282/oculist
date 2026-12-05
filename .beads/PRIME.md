@@ -103,7 +103,7 @@ Skip the export and it keeps reporting closed beads as open.
 
 ---
 
-## Memory index (1)
+## Memory index (2)
 
 Expand with `bd memories <key> --json`. Read the ones matching what you are
 about to touch; do not expand all of them.
@@ -112,3 +112,9 @@ about to touch; do not expand all of them.
 
 - `bd-has-no-sync-subcommand-in-this-version` — `bd sync` is not a command here;
   use `bd export`. Also the `bd update -t` / `--title` trap.
+
+### Effects
+
+- `waapi-last-keyframe-before-duration` — a keyframe list that ends before the
+  animation duration drifts back to the inline style; end every list at the full
+  duration. The winter gate cannot see it.
