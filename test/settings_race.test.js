@@ -243,7 +243,7 @@ test('an already-seeded blocklist is not rewritten (user re-enabling github.com 
   // oculist-nq1x.2: onInstalled now also chains seedHalloweenPack (background.js) after
   // this one — seededHalloweenPack: true here keeps that second seed a no-op too, so this
   // test still isolates the single invariant it was written for.
-  const backing = { 'oc-settings': { disabledSites: [], seededDefaultBlocklist: true, seededHalloweenPack: true } };
+  const backing = { 'oc-settings': { disabledSites: [], seededDefaultBlocklist: true, seededHalloweenPack: true, seededWinterPack: true } };
 
   const { fire, calls } = loadBackground({ backing, hardwareConcurrency: 8 });
 
@@ -417,7 +417,7 @@ test('(a) a mutate() that throws synchronously still calls done exactly once, an
   // this one, regardless of whether it errored — a plain (non-throwing) flag here keeps
   // that second seed a no-op, so this test's "no set() at all" assertion still isolates
   // the single invariant it was written for (a throwing mutate() issues no set()).
-  hostile.seededHalloweenPack = true;
+  hostile.seededHalloweenPack = true; hostile.seededWinterPack = true;
   const backing = { 'oc-settings': hostile };
   const errSpy = spyConsoleError();
   let tabsCreateCalls = 0;
@@ -456,7 +456,7 @@ test('(b) a get() reporting chrome.runtime.lastError calls done exactly once, is
   // (background.js's onInstalled now runs it after seedDefaultBlocklist) a no-op, so its
   // own (unaffected) get() never turns into a set() either — this test still isolates the
   // single get()-failure invariant it was written for.
-  const original = { untouchedMarker: 'do-not-clobber-me', seededHalloweenPack: true };
+  const original = { untouchedMarker: 'do-not-clobber-me', seededHalloweenPack: true, seededWinterPack: true };
   const backing = { 'oc-settings': Object.assign({}, original) };
   const errSpy = spyConsoleError();
   let tabsCreateCalls = 0;
@@ -500,7 +500,7 @@ test('(c) a set() reporting chrome.runtime.lastError calls done exactly once, an
   // that first write failed) a no-op, so the "only set() this run makes" comment below
   // still holds and this test isolates the single set()-failure invariant it was written
   // for.
-  const backing = { 'oc-settings': { seededHalloweenPack: true } };
+  const backing = { 'oc-settings': { seededHalloweenPack: true, seededWinterPack: true } };
   const errSpy = spyConsoleError();
   let tabsCreateCalls = 0;
 
@@ -547,7 +547,7 @@ test('(c) a set() reporting chrome.runtime.lastError calls done exactly once, an
 // seedDefaultBlocklist itself the no-op — so the only set() this run makes is
 // seedHalloweenPack's, isolating the same single invariant (c) isolates for the other seed.
 test('(nq1x.14) seedHalloweenPack\'s own set() failing still completes onboarding without falsely setting the flag', async () => {
-  const backing = { 'oc-settings': { seededDefaultBlocklist: true } };
+  const backing = { 'oc-settings': { seededDefaultBlocklist: true, seededWinterPack: true } };
   const errSpy = spyConsoleError();
   let tabsCreateCalls = 0;
 
@@ -587,9 +587,10 @@ test('(nq1x.14) seedHalloweenPack\'s own set() failing still completes onboardin
 
 test('(e) the plain success path still calls done exactly once (no double-call from the new error branches)', async () => {
   // oculist-nq1x.2: seededHalloweenPack: true keeps the chained seedHalloweenPack call
-  // (background.js's onInstalled runs it right after this one) a no-op, so the call
+  // (background.js's onInstalled runs it right after this one) a no-op, and
+  // seededWinterPack: true does the same for seedWinterPack (oculist-3eed.2), so the call
   // counts below still isolate seedDefaultBlocklist's own plain-success cycle.
-  const backing = { 'oc-settings': { seededHalloweenPack: true } };
+  const backing = { 'oc-settings': { seededHalloweenPack: true, seededWinterPack: true } };
   let tabsCreateCalls = 0;
 
   const { fire, calls } = loadBackground({
@@ -602,11 +603,10 @@ test('(e) the plain success path still calls done exactly once (no double-call f
   await flush(30);
 
   assert.strictEqual(tabsCreateCalls, 1, 'done must fire exactly once on the plain success path');
-  // oculist-nq1x.2: 3, not 2 — seedDefaultBlocklist's own initial get() + confirming
-  // re-read (2), plus the chained seedHalloweenPack's own initial get() (1), which finds
-  // seededHalloweenPack already true and returns before its own confirming re-read or any
-  // set().
-  assert.strictEqual(calls.get, 3, 'expected seedDefaultBlocklist\'s get()+confirming re-read, plus the single no-op get() of seedHalloweenPack: ' + JSON.stringify(calls));
+  // oculist-nq1x.2 / oculist-3eed.2: 4 = seedDefaultBlocklist's own initial get() + confirming
+  // re-read (2), plus one initial get() each for seedHalloweenPack and seedWinterPack (1 + 1),
+  // which find their flags already true and return before any confirming re-read or set().
+  assert.strictEqual(calls.get, 4, 'expected seedDefaultBlocklist\'s get()+confirming re-read, plus the single no-op get() of each of seedHalloweenPack and seedWinterPack: ' + JSON.stringify(calls));
   assert.strictEqual(calls.set, 1, 'expected exactly one set() on the plain success path (seedHalloweenPack is a no-op here): ' + JSON.stringify(calls));
   assert.ok(
     Array.isArray(backing['oc-settings'].disabledSites) && backing['oc-settings'].disabledSites.includes('github.com'),

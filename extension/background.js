@@ -348,6 +348,21 @@ function seedHalloweenPack(done) {
   }, done);
 }
 
+// oculist-3eed.2: seeds the Winter pack ON, once, only for a user who has Halloween or
+// Adventure on. Runs after seedHalloweenPack, so a fresh install or pre-1.8 upgrader has
+// just been given both and gets Winter; a user who turned both off stays off.
+function seedWinterPack(done) {
+  updateSettings((settings) => {
+    if (settings.seededWinterPack) return false;
+    if (!Array.isArray(settings.enabledPacks)) settings.enabledPacks = [];
+    const packs = settings.enabledPacks;
+    if ((packs.indexOf('halloween') !== -1 || packs.indexOf('adventure') !== -1) && packs.indexOf('winter') === -1) {
+      packs.push('winter');
+    }
+    settings.seededWinterPack = true;
+  }, done);
+}
+
 // First-run onboarding.
 chrome.runtime.onInstalled.addListener((details) => {
   // Runs on update too, so existing installs pick the default up once. The flag inside
@@ -370,7 +385,12 @@ chrome.runtime.onInstalled.addListener((details) => {
       if (packErr) {
         console.error('Oculist: seedHalloweenPack failed; proceeding with onboarding anyway.', packErr);
       }
-      onInstalledOnboarding(details);
+      seedWinterPack((winterErr) => {
+        if (winterErr) {
+          console.error('Oculist: seedWinterPack failed; proceeding with onboarding anyway.', winterErr);
+        }
+        onInstalledOnboarding(details);
+      });
     });
   });
 });

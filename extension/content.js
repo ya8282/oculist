@@ -41,6 +41,9 @@
     // would be dropped from storage on the next whole-object write, and the Halloween
     // pack would re-seed itself back on for a user who deliberately turned it off.
     seededHalloweenPack: false,
+    // oculist-3eed.2: written by background.js, never read here; present so saveSettings
+    // does not drop it and re-seed the Winter pack for a user who turned it off.
+    seededWinterPack: false,
     // oculist-tdj: which optional effect packs are turned on, an array of pack ids. Empty
     // means core-only — today's twelve effects, unchanged for every existing user. Read
     // exclusively through availableEffects() (defined by the effectsRegistry below);
@@ -59,7 +62,7 @@
     'effect', 'position', 'theme', 'matchColor', 'activeColor', 'beaconColor',
     'scrollBehavior', 'disabledSites', 'performanceMode',
     'displayPreset', 'visionSettings', 'setupWizardCompleted',
-    'seededDefaultBlocklist', 'seededHalloweenPack', 'enabledPacks', 'packsNoticeDismissed'
+    'seededDefaultBlocklist', 'seededHalloweenPack', 'seededWinterPack', 'enabledPacks', 'packsNoticeDismissed'
   ];
 
   // oculist-rnr.12 (review fix): the visionProfile -> displayPreset rename and the
@@ -1055,7 +1058,8 @@
   // pack that ships without an entry here still reads as a name, not a slug.
   var PACK_LABELS = {
     halloween: 'Halloween',
-    adventure: 'Adventure'
+    adventure: 'Adventure',
+    winter: 'Winter'
   };
   function packLabel(packId) {
     if (PACK_LABELS.hasOwnProperty(packId)) return PACK_LABELS[packId];
