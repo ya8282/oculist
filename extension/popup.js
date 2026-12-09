@@ -219,7 +219,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Ids, labels and counts mirror content.js (test/popup_pack_picker.test.js guards drift).
   const PACKS = [
     { id: 'halloween', label: 'Halloween', count: 16 },
-    { id: 'adventure', label: 'Adventure', count: 5 }
+    { id: 'adventure', label: 'Adventure', count: 5 },
+    { id: 'winter', label: 'Winter', count: 2 }
   ];
   const packToggleBtn = document.getElementById('pack-picker-toggle');
   const packPicker = document.getElementById('pack-picker');

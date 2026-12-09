@@ -142,7 +142,7 @@ test('fresh profile: onInstalled(install) seeds enabledPacks with halloween and 
 
 test('upgrade profile: settings present, enabledPacks empty, flag absent — one update seeds it', async () => {
   const backing = {
-    'oc-settings': { seededDefaultBlocklist: true, disabledSites: [], enabledPacks: [] },
+    'oc-settings': { seededDefaultBlocklist: true, seededWinterPack: true, disabledSites: [], enabledPacks: [] },
   };
 
   const { fire } = loadBackground({ backing });
@@ -164,7 +164,7 @@ test('upgrade profile: settings present, enabledPacks empty, flag absent — one
 
 test('enabledPacks stored as a non-array (a string) is coerced, not thrown on', async () => {
   const backing = {
-    'oc-settings': { seededDefaultBlocklist: true, disabledSites: [], enabledPacks: 'not-an-array' },
+    'oc-settings': { seededDefaultBlocklist: true, seededWinterPack: true, disabledSites: [], enabledPacks: 'not-an-array' },
   };
 
   const { fire, calls } = loadBackground({ backing });
@@ -184,7 +184,7 @@ test('enabledPacks stored as a non-array (a string) is coerced, not thrown on', 
 
 test('seeding does not clobber a pack list that already contains other pack ids', async () => {
   const backing = {
-    'oc-settings': { seededDefaultBlocklist: true, disabledSites: [], enabledPacks: ['seasonal'] },
+    'oc-settings': { seededDefaultBlocklist: true, seededWinterPack: true, disabledSites: [], enabledPacks: ['seasonal'] },
   };
 
   const { fire } = loadBackground({ backing });
@@ -202,7 +202,7 @@ test('seeding does not clobber a pack list that already contains other pack ids'
 
 // oculist-wi8u: the one seed (one flag) turns on both default packs, Halloween and Adventure.
 test('one seed run yields both halloween and adventure on an upgrade profile', async () => {
-  const backing = { 'oc-settings': { seededDefaultBlocklist: true, disabledSites: [], enabledPacks: [] } };
+  const backing = { 'oc-settings': { seededDefaultBlocklist: true, seededWinterPack: true, disabledSites: [], enabledPacks: [] } };
   const { fire } = loadBackground({ backing });
   fire({ reason: 'update' });
   await flush(40);
@@ -213,7 +213,7 @@ test('one seed run yields both halloween and adventure on an upgrade profile', a
 for (const [removed, kept] of [['halloween', 'adventure'], ['adventure', 'halloween']]) {
   test(`already-seeded user who removed ${removed} is not re-seeded`, async () => {
     const backing = {
-      'oc-settings': { seededDefaultBlocklist: true, seededHalloweenPack: true, disabledSites: [], enabledPacks: [kept] },
+      'oc-settings': { seededDefaultBlocklist: true, seededHalloweenPack: true, seededWinterPack: true, disabledSites: [], enabledPacks: [kept] },
     };
     const { fire } = loadBackground({ backing });
     fire({ reason: 'update' });

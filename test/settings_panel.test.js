@@ -662,14 +662,14 @@ describe('Oculist Preference Panel Tests', () => {
       createDOMEnvironment();
       const codePath = path.join(__dirname, '../extension/content.js');
       const original = fs.readFileSync(codePath, 'utf8');
-      const target = "mummyunwrap: { label: i18n.effectMummyUnwrap, run: animateMummyUnwrap, pack: 'halloween' }\n  };";
+      const target = "penguin: { label: i18n.effectPenguin, run: animatePenguin, pack: 'winter' }\n  };";
       assert.ok(
         original.includes(target),
         'fixture setup: expected the effectsRegistry closing entry not found — did its shape change?'
       );
       const patched = original.replace(
         target,
-        "mummyunwrap: { label: i18n.effectMummyUnwrap, run: animateMummyUnwrap, pack: 'halloween' }, " +
+        "penguin: { label: i18n.effectPenguin, run: animatePenguin, pack: 'winter' }, " +
           "auroraGamma: { label: 'Aurora Gamma', run: animateCyberVision, pack: 'aurora' }, " +
           "auroraAlpha: { label: 'Aurora Alpha', run: animateCyberVision, pack: 'aurora' }\n  };"
       );

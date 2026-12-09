@@ -53,7 +53,7 @@ async function waitForHalloweenSeedSettled(evalInContentScript, opts = {}) {
 }
 
 // oculist-hmql: waits, via the extension service worker, for every write background.js's
-// onInstalled makes (seededDefaultBlocklist, seededHalloweenPack, and performanceMode on
+// onInstalled makes (seededDefaultBlocklist, seededHalloweenPack, seededWinterPack, and performanceMode on
 // machines with under 4 cores) to land in chrome.storage.sync 'oc-settings'. A test's own
 // settings write issued before they land can be clobbered by a seed's late read-modify-write.
 // Called once per extension launch from the launchPersistentContext patch in wait.js.
@@ -71,11 +71,11 @@ async function waitForOnInstalledSeeds(ctx, opts = {}) {
           )
       ),
     ({ s, cores }) =>
-      !!(s && s.seededDefaultBlocklist && s.seededHalloweenPack && (!(cores && cores < 4) || s.performanceMode === true)),
+      !!(s && s.seededDefaultBlocklist && s.seededHalloweenPack && s.seededWinterPack && (!(cores && cores < 4) || s.performanceMode === true)),
     {
       timeout,
       interval: 20,
-      message: 'onInstalled writes (seededDefaultBlocklist, seededHalloweenPack, performanceMode on <4 cores) never all landed',
+      message: 'onInstalled writes (seededDefaultBlocklist, seededHalloweenPack, seededWinterPack, performanceMode on <4 cores) never all landed',
     }
   );
 }
