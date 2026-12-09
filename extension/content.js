@@ -871,6 +871,7 @@
     effectCursedRune: 'Cursed Rune',
     effectMummyUnwrap: 'Mummy Unwrap',
     effectSnowman: 'Snowman Build',
+    effectPenguin: 'Penguin Slide',
 
     // Saved-list popover (oculist-l6m.9)
     listsBtnTitle: 'Saved Lists',
@@ -1004,7 +1005,8 @@
     trickortreat: { label: i18n.effectTrickOrTreat, run: animateTrickOrTreat, pack: 'halloween' },
     cursedrune: { label: i18n.effectCursedRune, run: animateCursedRune, pack: 'halloween' },
     mummyunwrap: { label: i18n.effectMummyUnwrap, run: animateMummyUnwrap, pack: 'halloween' },
-    snowman: { label: i18n.effectSnowman, run: animateSnowman, pack: 'winter' }
+    snowman: { label: i18n.effectSnowman, run: animateSnowman, pack: 'winter' },
+    penguin: { label: i18n.effectPenguin, run: animatePenguin, pack: 'winter' }
   };
 
   // oculist-tdj: the SINGLE place pack state (settings.enabledPacks) is read. Returns
@@ -12049,6 +12051,191 @@
     play(wrap, wrapFrames);
 
     mountOverlay(wrap);
+  }
+
+  // Penguin Slide (oculist-3eed.11), Winter pack. A penguin belly-slides in along the text line,
+  // plants its feet to brake under the match centre, stands and looks at it. A TRAVEL effect:
+  // the slide's side follows the start-point cascade (cursor, else find bar centre, else
+  // viewport centre).
+  // Placement: below the match, else above with a downward look; the figure shrinks to fit the
+  // lane, and nothing mounts when even the shrunk figure would be tiny.
+  // Wide match: aims at the centre of the full rect; the ice scrape stays local to the stop.
+  // Lite drops: the approach, the brake transition and the two shavings; it fades in as the
+  // final planted pose on its scrape.
+  function animatePenguin(rect) {
+    if (!rect || rect.width === 0 || rect.height === 0) return;
+
+    var lite = !!settings.performanceMode;
+    var DUR = 2400, WIDTH = 144, ANCHOR_X = 74, HEIGHT = 112;
+    var BRAKE_START = 430, BRAKE_PLANT = 620, LOOK = 900, HOLD_END = 1950;
+    var INK = '#2B3A4A', BODY = '#1E2533', RIM = '#647994', BELLY = '#EEF2F6', FOOT = '#F0A030';
+    // Each row moves from belly slide to planted brake to standing; matching path commands let
+    // the drawings interpolate around the same ground line. Lite uses the last (standing) one.
+    var PATHS = [
+      ['far', BODY,
+        'M56 77 C45 71 36 65 24 67 C27 77 41 85 57 86 Z',
+        'M77 65 C82 60 92 61 101 63 C98 71 88 80 77 81 Z',
+        'M86 63 C96 58 104 49 117 51 C115 61 106 72 87 77 Z'],
+      ['back', BODY,
+        'M31 83 C38 62 66 56 95 65 C113 70 115 87 100 95 C81 105 43 103 31 94 C27 91 28 87 31 83 Z',
+        'M46 92 C54 76 63 62 79 59 C97 54 106 69 101 83 C96 100 80 103 58 101 C49 101 45 98 46 92 Z',
+        'M50 87 C45 73 49 49 64 39 C79 29 98 51 101 66 C110 88 95 102 74 102 C60 102 52 97 50 87 Z'],
+      ['rim', RIM,
+        'M36 79 C48 64 73 60 89 67 C73 66 50 74 36 79 Z',
+        'M49 89 C56 73 67 61 84 62 C69 67 61 79 49 89 Z',
+        'M53 79 C49 63 54 50 64 44 C58 55 56 68 53 79 Z'],
+      ['belly', BELLY,
+        'M36 91 C52 84 85 94 103 80 C101 94 83 100 64 100 C50 100 41 96 36 91 Z',
+        'M58 90 C66 78 84 79 98 69 C97 85 90 98 76 99 C66 101 61 98 58 90 Z',
+        'M59 80 C60 65 70 55 81 55 C92 58 98 78 92 89 C87 101 62 102 59 80 Z'],
+      ['near', '#39445A',
+        'M74 75 C71 85 55 91 40 87 C43 82 52 73 69 72 C72 72 74 73 74 75 Z',
+        'M72 73 C70 87 65 98 53 102 C49 101 49 95 52 87 C58 76 66 69 72 73 Z',
+        'M58 62 C61 75 53 89 41 92 C36 90 39 81 44 71 C49 64 54 59 58 62 Z']
+    ];
+    var FEET = [
+      ['translate(23px,88px) rotate(-26deg)', 'translate(58px,98px) rotate(-8deg)', 'translate(63px,98px)'],
+      ['translate(27px,94px) rotate(9deg)', 'translate(83px,98px) rotate(4deg)', 'translate(89px,98px)']
+    ];
+    var G = 8, M = 2, MIN_H = 24;
+
+    // Figure height from the match's own line height (a wrapped match is taller than one line,
+    // so the rect height is capped at 1.6 x its font size), then Beacon Size.
+    var fontSize = 16;
+    try {
+      var rg = searchRanges[activeIndex], rn = rg && rg.startContainer;
+      var fe = rn && (rn.nodeType === 3 ? rn.parentElement : rn);
+      var parsedSize = fe ? parseFloat(window.getComputedStyle(fe).fontSize) : NaN;
+      if (parsedSize > 0) fontSize = parsedSize;
+    } catch (e) {}
+    var line = Math.min(rect.height, 1.6 * fontSize);
+    var desired = Math.max(36, Math.min(110, 2.4 * line)) * getBeaconScale();
+
+    // ---- Placement (viewport space, pre-scroll): below, else above ----
+    var vw = window.innerWidth, vh = window.innerHeight;
+    var below = vh - rect.bottom >= desired + G || vh - rect.bottom >= rect.top;
+    var room = below ? vh - rect.bottom - M : rect.top - M;
+    var scale = Math.min(desired / HEIGHT, (vw - 2 * M) / WIDTH, (room - G) / HEIGHT);
+    if (!(scale * HEIGHT >= MIN_H)) return;
+
+    var minX = ANCHOR_X * scale + M, maxX = vw - (WIDTH - ANCHOR_X) * scale - M;
+    var stop = Math.max(minX, Math.min(maxX, rect.left + rect.width / 2));
+
+    // Start-point cascade (animateTrail's): the cursor if known, else the find bar centre,
+    // else the viewport centre. Only the side matters, so the x coordinate is enough.
+    var startX;
+    if (lastMouseX !== null && lastMouseY !== null) {
+      startX = lastMouseX;
+    } else if (wrap) {
+      var wrapRect = wrap.getBoundingClientRect();
+      startX = wrapRect.left + wrapRect.width / 2;
+    } else {
+      startX = vw / 2;
+    }
+    var dir = startX < stop ? 1 : -1;
+    // Transforms count toward scrollable overflow, so the entrance never starts past the
+    // viewport: the slide is capped at the room on its entry side, and flips when that is short.
+    var leftRoom = stop - minX, rightRoom = maxX - stop;
+    var available = dir > 0 ? leftRoom : rightRoom;
+    var minimumTravel = 64 * scale;
+    if (available < minimumTravel && Math.max(leftRoom, rightRoom) > available) {
+      dir = -dir;
+      available = Math.max(leftRoom, rightRoom);
+    }
+    var travel = Math.min(available, Math.max(minimumTravel, Math.min(230 * scale, Math.abs(startX - stop))));
+    var top = below ? rect.bottom + G : rect.top - G - HEIGHT * scale;
+
+    var dur = getBeaconDuration(DUR);
+    var fx = document.createElement('div');
+    fx.className = 'oc-beacon oc-beacon-transient oc-penguin';
+    fx.setAttribute('data-penguin', below ? 'below' : 'above');
+    fx.setAttribute('data-penguin-dir', String(dir));
+    fx.style.cssText = 'position:absolute;left:' + (stop - ANCHOR_X * scale + window.scrollX) + 'px;top:' + (top + window.scrollY) + 'px;' +
+      'width:' + WIDTH * scale + 'px;height:' + HEIGHT * scale + 'px;pointer-events:none;z-index:2147483642';
+    var ink = ' stroke="' + INK + '" stroke-width="' + Math.max(1.5, 3 * scale) +
+      '" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"';
+    var face = ['translate(101px,73px) rotate(3deg)', 'translate(92px,57px) rotate(-20deg)',
+      below ? 'translate(70px,34px) rotate(-55deg)' : 'translate(65px,52px) rotate(40deg)'];
+    var pi = lite ? 4 : 2;
+
+    fx.innerHTML =
+      '<svg viewBox="0 0 144 112" width="100%" height="100%" aria-hidden="true">' +
+      '<g' + (dir < 0 ? ' transform="translate(148 0) scale(-1 1)"' : '') + '>' +
+      '<g class="penguin-scrape">' +
+      '<path d="M22 106 Q46 97 76 98 Q99 97 110 101 Q116 106 100 108 Q67 109 22 106Z" fill="#BFE3F2"' + ink + '/>' +
+      '<path d="M31 105 Q59 100 90 100 Q71 104 31 105Z" fill="#E8F6FC"/>' +
+      '</g>' +
+      (lite ? '' :
+        '<path data-particle="" d="M43 97 Q49 89 59 92 Q52 96 43 97Z" fill="#D6ECFA"' + ink + '/>' +
+        '<path data-particle="" d="M50 101 Q59 95 65 97 Q59 100 50 101Z" fill="#BFE3F2"' + ink + '/>') +
+      PATHS.map(function (p) {
+        return '<path class="penguin-' + p[0] + '" d="' + p[pi] + '" fill="' + p[1] + '"' +
+          (p[0] === 'rim' || p[0] === 'belly' ? '' : ink) + '/>';
+      }).join('') +
+      FEET.map(function (feet) {
+        return '<path class="penguin-foot" style="transform:' + feet[lite ? 2 : 0] +
+          '" d="M-11 1 Q-10 -4 -6 -5 L7 -5 Q13 -4 13 1 Q9 5 -8 4 Q-11 4 -11 1Z" fill="' + FOOT + '"' + ink + '/>';
+      }).join('') +
+      '<g class="penguin-head" style="transform:' + face[lite ? 2 : 0] + '">' +
+      '<path d="M-16 12 C-23 2 -18 -13 -8 -17 C3 -22 15 -16 18 -6 C22 6 15 15 2 17 C-7 19 -13 17 -16 12Z" fill="' + BODY + '"' + ink + '/>' +
+      '<path d="M-17 0 Q-16 -15 -2 -16 Q-10 -12 -17 0Z" fill="' + RIM + '"/>' +
+      '<path d="M-4 10 Q-2 0 6 -1 Q14 -3 18 3 Q17 13 7 15 Q0 16 -4 10Z" fill="' + BELLY + '"/>' +
+      '<path d="M14 -4 Q19 -4 28 0 Q31 2 28 4 L16 8 Q12 6 14 -4Z" fill="' + FOOT + '"' + ink + '/>' +
+      '<circle cx="8" cy="-6" r="4.4" fill="#F2F9FE"/><circle cx="9.6" cy="-6.6" r="2.2" fill="' + BODY + '"/>' +
+      '</g></g></svg>';
+
+    // Every Animation hangs off the wrapper cancelBeacons() selects (rule 4). Only the full-length
+    // lifetime animation removes the wrapper when it finishes (the shorter scrape and shavings
+    // settle early); any animation's cancel still cleans up (rule 5).
+    var anims = [];
+    fx.__waapiAnims = anims;
+    var gone = function () { fx.remove(); };
+    function play(el, frames, opts) {
+      var a = el.animate(frames, Object.assign({ duration: dur, fill: 'both' }, opts));
+      anims.push(a);
+      if (el === fx) a.finished.then(gone).catch(gone);
+      else a.finished.catch(gone);
+    }
+    // Offsets are fractions of DUR, so every phase boundary scales with Animation Speed.
+    function pose(el, property, values) {
+      play(el, [0, BRAKE_START, BRAKE_PLANT, LOOK, DUR].map(function (ms, i) {
+        var frame = { offset: ms / DUR };
+        frame[property] = values[Math.max(0, Math.min(2, i - 1))];
+        return frame;
+      }));
+    }
+
+    var settle = 'translateX(0px)';
+    var life = lite ? [
+      { opacity: 0, offset: 0 }, { opacity: 1, offset: 140 / DUR }
+    ] : [
+      { opacity: 0, transform: 'translateX(' + (-dir * travel) + 'px)', offset: 0, easing: 'cubic-bezier(.15,.45,.42,1)' },
+      { opacity: 1, transform: 'translateX(' + (-dir * travel * 0.44) + 'px)', offset: 125 / DUR, easing: 'cubic-bezier(.15,.65,.35,1)' },
+      { opacity: 1, transform: 'translateX(' + (-dir * travel * 0.12) + 'px)', offset: BRAKE_START / DUR, easing: 'ease-out' },
+      { opacity: 1, transform: settle, offset: BRAKE_PLANT / DUR }
+    ];
+    life.push({ opacity: 1, transform: settle, offset: HOLD_END / DUR }, { opacity: 0, transform: settle, offset: 1 });
+    play(fx, life);
+
+    if (!lite) {
+      PATHS.forEach(function (p) {
+        pose(fx.querySelector('.penguin-' + p[0]), 'd', p.slice(2).map(function (d) { return 'path("' + d + '")'; }));
+      });
+      fx.querySelectorAll('.penguin-foot').forEach(function (foot, i) { pose(foot, 'transform', FEET[i]); });
+      pose(fx.querySelector('.penguin-head'), 'transform', face);
+      play(fx.querySelector('.penguin-scrape'), [
+        { opacity: 0, transform: 'scaleX(.45)' }, { opacity: 1, transform: 'scaleX(1)' }
+      ], { duration: getBeaconDuration(200), delay: getBeaconDuration(BRAKE_START), easing: 'ease-out' });
+      fx.querySelectorAll('[data-particle]').forEach(function (chip, i) {
+        play(chip, [
+          { opacity: 0, transform: 'translate(0, 0)' },
+          { opacity: 1, transform: 'translate(-5px, -5px)', offset: 0.22 },
+          { opacity: 0, transform: 'translate(-' + (14 + i * 6) + 'px, -' + (10 - i * 3) + 'px)' }
+        ], { duration: getBeaconDuration(300), delay: getBeaconDuration(BRAKE_START + 35 + i * 24), easing: 'ease-out' });
+      });
+    }
+
+    mountOverlay(fx);
   }
 
   // Companion overlay to drawActiveMatchLabel (oculist-l6m.39), not an effectsRegistry
