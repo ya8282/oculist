@@ -220,7 +220,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const PACKS = [
     { id: 'halloween', label: 'Halloween', count: 16 },
     { id: 'adventure', label: 'Adventure', count: 5 },
-    { id: 'winter', label: 'Winter', count: 5 }
+    { id: 'winter', label: 'Winter', count: 6 }
   ];
   const packToggleBtn = document.getElementById('pack-picker-toggle');
   const packPicker = document.getElementById('pack-picker');

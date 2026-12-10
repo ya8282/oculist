@@ -875,6 +875,7 @@
     effectSkiJump: 'Ski Jump',
     effectSled: 'Sled Run',
     effectSkater: 'Ice Skater',
+    effectPolarBear: 'Polar Bear Peek',
 
     // Saved-list popover (oculist-l6m.9)
     listsBtnTitle: 'Saved Lists',
@@ -1012,7 +1013,8 @@
     penguin: { label: i18n.effectPenguin, run: animatePenguin, pack: 'winter' },
     skijump: { label: i18n.effectSkiJump, run: animateSkiJump, pack: 'winter' },
     sled: { label: i18n.effectSled, run: animateSled, pack: 'winter' },
-    skater: { label: i18n.effectSkater, run: animateSkater, pack: 'winter' }
+    skater: { label: i18n.effectSkater, run: animateSkater, pack: 'winter' },
+    polarbear: { label: i18n.effectPolarBear, run: animatePolarBear, pack: 'winter' }
   };
 
   // oculist-tdj: the SINGLE place pack state (settings.enabledPacks) is read. Returns
@@ -13034,6 +13036,217 @@
     skater.appendChild(spinner);
     box.appendChild(skater);
     animate(trail, [[0, { opacity: 1 }], [2790, { opacity: 1 }], [3050, { opacity: 0.54 }], [DUR, { opacity: 0 }]]);
+    mountOverlay(box);
+  }
+
+  // Polar Bear Peek (oculist-3eed.5), Winter pack. A polar bear rises from an ice floe below the
+  // match, hooks its paws on the floe, looks at the match, then sinks back. NOT a travel effect
+  // (it stays put under the match), so the rule 9 start-point cascade does not apply.
+  // Placement: below, with the floe 6px clear of the match; above, looking down, when there is
+  // not room below (and more room above). The figure shrinks to fit the room on its side.
+  // Wide match: the floe spans the match; the head stays centred and the paws stay at shoulder width.
+  // Lite drops: the rise, the paw reach, the gaze shift, the ear twitch and the four drops; the held
+  // peek fades in and out.
+  function animatePolarBear(rect) {
+    if (!rect || rect.width === 0 || rect.height === 0) return;
+
+    var lite = !!settings.performanceMode;
+    var DUR = 2600;
+    var INK = '#2B3A4A', FACE = '#1E2533';
+    var FUR = '#E9EEF2', LIGHT = '#F7F9FB', SHADE = '#BCC8D2', INNER = '#C9D6E0';
+    var ICE = '#BFE3F2', ICE_LIGHT = '#E8F6FC', ICE_SHADE = '#8CC3DB';
+
+    function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
+    function svg(width, height, viewBox, art) {
+      return '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height +
+        '" viewBox="' + viewBox + '" style="display:block;overflow:visible">' + art + '</svg>';
+    }
+    function layer(parent, left, top, width, height, art) {
+      var el = document.createElement('div');
+      el.style.cssText = 'position:absolute;left:' + left + 'px;top:' + top +
+        'px;width:' + width + 'px;height:' + height + 'px;';
+      if (art) el.innerHTML = art;
+      parent.appendChild(el);
+      return el;
+    }
+    function polygon(points, fill, outline) {
+      return '<polygon points="' + points.map(function (p) { return p.join(','); }).join(' ') +
+        '" fill="' + fill + '"' + (outline || '') + '/>';
+    }
+
+    // ---- Geometry (viewport space, pre-scroll; the overlay itself is placed in document space) ----
+    var docEl = document.documentElement;
+    var vw = docEl.clientWidth || window.innerWidth, vh = docEl.clientHeight || window.innerHeight;
+    var firstLine;
+    try {
+      var rg = searchRanges[activeIndex];
+      firstLine = rg && rg.getClientRects()[0];
+    } catch (e) {}
+    // A wrapped match keeps the head at one line's scale; Beacon Size then scales the whole figure.
+    var line = Math.min(rect.height, (firstLine && firstLine.height) || rect.height);
+    var headHeight = clamp(1.6 * line, 24, 80) * getBeaconScale();
+    var slab = clamp(headHeight * 0.25, 11, 20);
+    var roomBelow = vh - rect.bottom, roomAbove = rect.top;
+    var above = roomBelow < headHeight + slab + 10 && roomAbove > roomBelow;
+    var room = above ? roomAbove : roomBelow;
+    if (room < headHeight + slab + 10) {
+      headHeight = Math.max(24, Math.min(headHeight, room - slab - 10));
+      slab = clamp(headHeight * 0.25, 11, 20);
+    }
+    var k = headHeight / 100;
+    var width = Math.max(rect.width + 32, 1.52 * headHeight), cx = width / 2;
+    var lip = headHeight + 3, height = lip + slab;
+    var top = above ? rect.top - 6 - height : rect.bottom + 6;
+    var outline = ' stroke="' + INK + '" stroke-width="' + Math.max(1.55, headHeight * 0.028) +
+      '" stroke-linejoin="round" vector-effect="non-scaling-stroke"';
+
+    // ---- DOM: a viewport-sized box at the current scroll offset, so a floe wider than the match
+    // never extends the document; the clipped root below keeps all paint outside the glyph box ----
+    var box = document.createElement('div');
+    box.className = 'oc-beacon oc-beacon-transient oc-polarbear';
+    box.setAttribute('data-polarbear', above ? 'above' : 'below');
+    box.setAttribute('aria-hidden', 'true');
+    box.style.cssText = 'position:absolute;left:' + window.scrollX + 'px;top:' + window.scrollY + 'px;width:' + vw +
+      'px;height:' + vh + 'px;overflow:hidden;pointer-events:none;z-index:2147483642;';
+    var root = layer(box, rect.left + rect.width / 2 - cx, top, width, height);
+    root.style.overflow = 'hidden';
+
+    // Every Animation hangs off the box cancelBeacons() selects (rule 4); each cleans up on finish or cancel (rule 5).
+    var dur = getBeaconDuration(DUR);
+    var anims = [];
+    box.__waapiAnims = anims;
+    var gone = function () { box.remove(); };
+    // Every frame list ends at DUR (offset 1) so the held value never drifts back to the underlying style.
+    function play(el, frames) {
+      var last = frames[frames.length - 1];
+      if (last[0] < DUR) frames = frames.concat([[DUR, last[1]]]);
+      var an = el.animate(frames.map(function (frame) {
+        return Object.assign({ offset: frame[0] / DUR }, frame[1]);
+      }), { duration: dur, fill: 'both' });
+      anims.push(an);
+      an.finished.then(gone).catch(gone);
+    }
+    function xf(x, y, angle) { return 'translate(' + x + 'px,' + y + 'px) rotate(' + (angle || 0) + 'deg)'; }
+    function move(t, x, y, angle, easing) {
+      return [t, { transform: xf(x, y, angle), easing: easing || 'linear' }];
+    }
+
+    // The lowered central lip exposes the bear even when the match spans the whole floe.
+    var reach = Math.min(46 * k, cx - 24 * k);
+    var shelf = Math.min(cx * 0.89, Math.max(reach + 23 * k, 26));
+    var rim = above ? lip : 1.25;
+    var bend = Math.min(cx - 5, shelf + 44 * k);
+    var edge = [[1.25, rim + 4], [Math.min(13, (cx - bend + 5) / 2), rim],
+      [cx - bend, rim + (above ? 0 : 2)], [cx - shelf, lip],
+      [cx + shelf, lip], [cx + bend, rim + (above ? 0 : 3)],
+      [width - Math.min(14, (cx - bend + 5) / 2), rim + 1], [width - 1.25, rim + 5]];
+    var lower = edge.slice().reverse().map(function (p, i) {
+      return [p[0] + (i === 0 ? -6 : i === edge.length - 1 ? 6 : 0),
+        Math.min(p[1] + slab - 1.25, height - 1.25) - (i === 0 || i === edge.length - 1 ? 2 : 0)];
+    });
+    var glint = edge.slice().reverse().map(function (p, i) {
+      return [p[0], p[1] + (i % 2 ? 0.25 : 0.48) * slab];
+    });
+    var floeArt = polygon(edge.concat(lower), ICE_SHADE) +
+      polygon([edge[3], edge[4], lower[3], lower[4]], ICE) +
+      polygon(edge.concat(glint), ICE_LIGHT) +
+      polygon(edge.concat(lower), 'none', outline);
+
+    // The ice lip clips the body in scene coordinates while the head can rise and turn.
+    var behind = layer(root, 0, 0, width, lip);
+    behind.style.clipPath = 'inset(0)';
+    var head = layer(behind, cx - 56 * k, lip - 95 * k, 112 * k, 104 * k);
+    head.style.transformOrigin = '50% ' + 79 * k + 'px';
+    function portrait(art) { return svg(112 * k, 104 * k, '-56 0 112 104', art); }
+    var ears = [-1, 1].map(function (side) {
+      var x = side * 35, y = side === -1 ? 14 : 16;
+      var ear = layer(head, 0, 0, 112 * k, 104 * k, portrait(
+        '<circle cx="' + x + '" cy="' + y + '" r="12.5" fill="' + FUR + '"' + outline + '/>' +
+        '<circle cx="' + (x - side) + '" cy="' + (y + 1.5) + '" r="7.5" fill="' + INNER + '"/>'));
+      ear.style.transformOrigin = (56 + x - side * 4) * k + 'px ' + 24 * k + 'px';
+      return ear;
+    });
+    var skull = 'M-48 67C-48 43-39 25-23 18C-5 9 18 12 33 27C44 38 49 52 49 67' +
+      'C49 87 32 100 3 101C-28 101-48 88-48 67Z';
+    layer(head, 0, 0, 112 * k, 104 * k, portrait(
+      '<path d="' + skull + '" fill="' + FUR + '"/>' +
+      '<path d="M28 23C38 44 38 69 24 84C14 94-2 95-19 96C-11 99-4 100 4 100C32 99 48 86 48 67C48 49 40 32 28 23Z" fill="' + SHADE + '"/>' +
+      '<path d="M-39 43C-35 31-19 21-6 21C6 21 4 26-8 30C-21 34-28 44-36 46Q-41 47-39 43Z" fill="' + LIGHT + '"/>' +
+      '<path d="' + skull + '" fill="none"' + outline + '/>' +
+      '<ellipse cx="-23" cy="49" rx="6.2" ry="8" fill="' + LIGHT + '"/>' +
+      '<ellipse cx="14" cy="48" rx="6.2" ry="8" fill="' + LIGHT + '"/>'));
+    var gaze = layer(head, 0, 0, 112 * k, 104 * k, portrait(
+      '<ellipse cx="-23" cy="49.5" rx="4.2" ry="5.8" fill="' + FACE + '"/>' +
+      '<ellipse cx="14" cy="48.5" rx="4.2" ry="5.8" fill="' + FACE + '"/>' +
+      '<circle cx="-24.3" cy="47.2" r="1.25" fill="' + LIGHT + '"/>' +
+      '<circle cx="12.7" cy="46.2" r="1.25" fill="' + LIGHT + '"/>'));
+    var muzzle = layer(head, 0, 0, 112 * k, 104 * k, portrait(
+      '<path d="M-29 74C-28 61-17 55-4 55C10 55 22 64 23 76C24 87 14 94-2 95' +
+      'C-17 95-31 87-29 74Z" fill="' + LIGHT + '"/>' +
+      '<path d="M-30 76C-24 88-9 89 0 89C12 89 19 85 23 77C22 90 10 95-3 95C-16 95-28 89-30 76Z" fill="' + INNER + '"/>' +
+      '<path d="M-17 62C-17 57-9 55-3 56C4 56 10 58 10 62C10 66 1 72-4 73' +
+      'C-9 72-17 67-17 62Z" fill="' + FACE + '"/>' +
+      '<path d="M-4 71V77Q-1 83 7 79" fill="none" stroke="' + FACE +
+      '" stroke-width="2.1" stroke-linecap="round"/>'));
+    var floe = layer(root, 0, 0, width, height, svg(width, height, '0 0 ' + width + ' ' + height, floeArt));
+    var pawWindow = layer(root, 0, 0, width, height);
+    var paws = [-1, 1].map(function (side) {
+      var art = '<path d="M-17 1C-15-7-6-13 3-13C12-13 18-7 18 1Q20 9 11 9H-10Q-20 9-17 1Z" fill="' + FUR + '"' + outline + '/>' +
+        '<path d="M-14 4C-8 7 11 7 16 0Q18 7 11 7H-11Q-15 7-14 4Z" fill="' + SHADE + '"/>' +
+        '<path d="M-12-2Q-8-10 4-10Q1-7-8-3Q-12-1-12-2Z" fill="' + LIGHT + '"/>' +
+        '<path d="M2 7Q2 3 0 2M10 7Q10 3 8 2" fill="none" stroke="' + INK + '" stroke-width="2.2" stroke-linecap="round"/>';
+      return layer(pawWindow, cx + side * reach - 20 * k, lip - 17 * k, 40 * k, 31 * k,
+        svg(40 * k, 31 * k, '-20 -17 40 31', '<g transform="scale(' + -side + ' 1)">' + art + '</g>'));
+    });
+
+    var turn = above ? 8 : -7, lookY = (above ? 2.25 : -2.5) * k;
+    var muzzleY = (above ? 5 : -3) * k;
+    var fade;
+    if (lite) {
+      head.style.transform = xf(0, 0, turn);
+      gaze.style.transform = xf(-1.25 * k, lookY);
+      muzzle.style.transform = xf(0, muzzleY);
+      fade = [[0, { opacity: 0 }], [200, { opacity: 1 }], [2200, { opacity: 1 }], [DUR, { opacity: 0 }]];
+    } else {
+      play(floe, [[0, { transform: 'scale(.12,.45)', opacity: 0, easing: 'ease-out' }],
+        [300, { transform: 'scale(1)', opacity: 1 }]]);
+      play(head, [move(0, 0, 99 * k), move(300, 0, 99 * k, 0, 'ease-out'), move(500, 0, 82 * k),
+        move(800, 0, 76 * k, 0, 'ease-in-out'), move(1200, 0, 0, 0, 'ease-in-out'),
+        move(1480, 0, 0, turn), move(1900, 0, 0, turn, 'ease-in'),
+        move(2230, 0, 39 * k, -turn * 0.4, 'ease-in'), move(2490, 0, 99 * k)]);
+      play(gaze, [move(0, 0, 0), move(1200, 0, 0, 0, 'ease-out'),
+        move(1430, -1.25 * k, lookY), move(1900, -1.25 * k, lookY), move(2180, 0, 0)]);
+      play(muzzle, [move(0, 0, 0), move(1200, 0, 0, 0, 'ease-out'),
+        move(1480, 0, muzzleY), move(1900, 0, muzzleY), move(2180, 0, 0)]);
+      ears.forEach(function (ear, i) {
+        var delay = i * 26;
+        play(ear, [move(0, 0, 0), move(1480 + delay, 0, 0, 0, 'ease-out'),
+          move(1545 + delay, 0, -1.5 * k, i ? 18 : -16, 'ease-in-out'), move(1650 + delay, 0, 0)]);
+      });
+      var behindLip = 'inset(0 0 ' + slab + 'px 0)', overLip = 'inset(0)';
+      play(pawWindow, [[0, { clipPath: behindLip }], [635, { clipPath: behindLip }],
+        [770, { clipPath: overLip }], [2220, { clipPath: overLip }], [2360, { clipPath: behindLip }]]);
+      paws.forEach(function (paw, i) {
+        var side = i ? 1 : -1;
+        play(paw, [move(0, -side * 8 * k, 18 * k), move(500, -side * 8 * k, 18 * k, 0, 'ease-out'),
+          move(635, side * 2 * k, -8 * k, side * 18, 'ease-in'),
+          move(800, 0, 0), move(2160, 0, 0, 0, 'ease-out'),
+          move(2260, -side * 3 * k, -5 * k, side * 13, 'ease-in'), move(2450, -side * 8 * k, 18 * k)]);
+      });
+      [[830, -1, 31, 22], [880, 1, 27, 27], [960, -1, 22, 14], [1000, 1, 36, 16]].forEach(function (drop) {
+        var t = drop[0], side = drop[1], size = Math.max(5.5, 10 * k);
+        var splash = layer(root, cx + side * drop[2] * k - size / 2, lip - size * 0.8, size, size,
+          svg(size, size, '0 0 10 10', '<path d="M5 1C5 1 1.6 4.2 1.6 6.1A3.4 3.4 0 0 0 8.4 6.1C8.4 4.2 5 1 5 1Z"' +
+            ' fill="#D6ECFA"' + outline + '/>'));
+        splash.setAttribute('data-particle', '');
+        play(splash, [[0, { opacity: 0, transform: 'translate(0,0)' }], [t, { opacity: 0, transform: 'translate(0,0)' }],
+          [t + 105, { opacity: 1, transform: 'translate(' + side * 15 * k + 'px,' + -drop[3] * k + 'px)' }],
+          [t + 260, { opacity: 0, transform: 'translate(' + side * 27 * k + 'px,' + -5 * k + 'px)' }]]);
+      });
+      fade = [[0, { opacity: 1 }], [2240, { opacity: 1 }], [DUR, { opacity: 0 }]];
+    }
+
+    play(root, fade);
     mountOverlay(box);
   }
 
