@@ -873,6 +873,11 @@
     effectSnowman: 'Snowman Build',
     effectPenguin: 'Penguin Slide',
     effectSkiJump: 'Ski Jump',
+    effectSled: 'Sled Run',
+    effectSkater: 'Ice Skater',
+    effectPolarBear: 'Polar Bear Peek',
+    effectFrost: 'Frost Frame',
+    effectCocoa: 'Cocoa Steam',
 
     // Saved-list popover (oculist-l6m.9)
     listsBtnTitle: 'Saved Lists',
@@ -1008,7 +1013,12 @@
     mummyunwrap: { label: i18n.effectMummyUnwrap, run: animateMummyUnwrap, pack: 'halloween' },
     snowman: { label: i18n.effectSnowman, run: animateSnowman, pack: 'winter' },
     penguin: { label: i18n.effectPenguin, run: animatePenguin, pack: 'winter' },
-    skijump: { label: i18n.effectSkiJump, run: animateSkiJump, pack: 'winter' }
+    skijump: { label: i18n.effectSkiJump, run: animateSkiJump, pack: 'winter' },
+    sled: { label: i18n.effectSled, run: animateSled, pack: 'winter' },
+    skater: { label: i18n.effectSkater, run: animateSkater, pack: 'winter' },
+    polarbear: { label: i18n.effectPolarBear, run: animatePolarBear, pack: 'winter' },
+    frost: { label: i18n.effectFrost, run: animateFrost, pack: 'winter' },
+    cocoa: { label: i18n.effectCocoa, run: animateCocoa, pack: 'winter' }
   };
 
   // oculist-tdj: the SINGLE place pack state (settings.enabledPacks) is read. Returns
@@ -12522,6 +12532,1220 @@
     });
     play(box, [[0, { opacity: 1 }], [lite ? 1310 : 1700, { opacity: 1 }], [DUR, { opacity: 0 }]]);
 
+    mountOverlay(box);
+  }
+
+  function animateSled(rect) {
+    if (!rect || rect.width === 0 || rect.height === 0) return;
+
+    var lite = !!settings.performanceMode;
+    var DUR = 2400, HEIGHT = 112, GAP = 10;
+    var SLOPE_X = Math.cos(Math.PI / 9), SLOPE_Y = Math.sin(Math.PI / 9);
+    var SNOW = '#D6ECFA', LIGHT = '#F2F9FE', SHADE = '#A9CBE3', INK = '#2B3A4A';
+    var COAT = '#4F6D9A', COAT_SHADE = '#3B5378', SKIN = '#D8A47F', SCARF = '#2F8F9D';
+    var EDGE = ' stroke="' + INK + '" stroke-width="1.5" stroke-linecap="round" ' +
+      'stroke-linejoin="round" vector-effect="non-scaling-stroke"';
+    var POWDER = [
+      [-9, -24, 4.0], [-25, -29, 3.8], [-41, -19, 3.9], [-31, -8, 4.5],
+      [-16, -38, 3.1], [-31, -43, 2.6], [-47, -28, 2.9], [-12, -14, 2.5],
+      [-53, -9, 3.0], [-22, -19, 2.7]
+    ];
+    function clamp(n, min, max) { return Math.max(min, Math.min(max, n)); }
+    function path(outline, color, edge) {
+      return '<path d="' + outline + '" fill="' + color + '"' + (edge ? EDGE : '') + '/>';
+    }
+    function translate(x, y) { return 'translate(' + x + 'px,' + y + 'px)'; }
+
+    // ---- Geometry (viewport space, pre-scroll; the overlay itself is placed in document space) ----
+    var root = document.documentElement;
+    var vw = root.clientWidth || window.innerWidth, vh = root.clientHeight || window.innerHeight;
+    var firstLine;
+    try {
+      var rg = searchRanges[activeIndex];
+      firstLine = rg && rg.getClientRects()[0];
+    } catch (e) {}
+    var line = Math.min(rect.height, (firstLine && firstLine.height) || rect.height);
+
+    // Start-point cascade (animateTrail's): cursor, else the find bar, else the viewport centre.
+    var start;
+    if (lastMouseX !== null && lastMouseY !== null) {
+      start = { x: lastMouseX, y: lastMouseY };
+    } else if (wrap) {
+      var wrapRect = wrap.getBoundingClientRect();
+      start = { x: wrapRect.left + wrapRect.width / 2, y: wrapRect.top + wrapRect.height / 2 };
+    } else {
+      start = { x: vw / 2, y: vh / 2 };
+    }
+
+    function placement(r, size) {
+      var center = (r.left + r.right) / 2;
+      var preferred = start.x <= center ? 1 : -1;
+      var lead = Math.max(18, 1.5 * line);
+      var depth = clamp(size * 0.11, 5, 9);
+      var base = clamp(r.bottom, size * 1.16 + 17, vh - depth - 3);
+
+      function room(d) { return d > 0 ? r.left : vw - r.right; }
+      function hillRoom(d) {
+        return Math.min(160, (room(d) - lead - 0.92 * size - 4) / SLOPE_X,
+          (base - size * 1.16 - 4) / SLOPE_Y);
+      }
+
+      var minHill = Math.max(26, size * 0.34);
+      var dir = preferred;
+      if (hillRoom(dir) < minHill && hillRoom(-dir) >= minHill) dir = -dir;
+      if (hillRoom(dir) >= minHill) {
+        var edge = dir > 0 ? r.left : r.right;
+        var foot = edge - dir * lead;
+        // The pointer's projection picks the entrance on the fixed slope.
+        var projected = (foot - start.x) * dir * SLOPE_X + (base - start.y) * SLOPE_Y;
+        var length = clamp(projected + size * 0.2, minHill, hillRoom(dir));
+        return { dir: dir, size: size, depth: depth, base: base, foot: foot, length: length, stop: edge - dir * GAP };
+      }
+
+      var below = vh - r.bottom;
+      var above = r.top;
+      var laneRoom = Math.max(above, below);
+      if (room(dir) < size * 1.1 + GAP + 4 && room(-dir) > room(dir)) dir = -dir;
+      if (room(dir) >= size * 1.1 + GAP + 4 || room(dir) > laneRoom) {
+        size = Math.min(size, (room(dir) - GAP - 4) / 1.1, (vh - 12) / 1.16);
+        if (size < 4) return;
+        var stop = (dir > 0 ? r.left : r.right) - dir * GAP;
+        var approach = clamp(room(dir) - size * 1.1 - GAP - 4, 0, size * 0.95);
+        base = clamp(r.bottom, size * 1.12 + 3, vh - depth - 3);
+        return { dir: dir, size: size, depth: depth, base: base, foot: stop - dir * approach, stop: stop, length: 0 };
+      }
+
+      size = Math.min(size, (laneRoom - 14) / 1.16, (vw - 12) / 1.65);
+      if (size < 4) return;
+      depth = clamp(size * 0.11, 5, 9);
+      dir = preferred;
+      var back = size * 1.1 + 4;
+      var stopX = dir > 0 ? clamp(center + size * 0.43, back, vw - 4) : clamp(center - size * 0.43, 4, vw - back);
+      var available = dir > 0 ? stopX - back : vw - back - stopX;
+      base = below >= above ? r.bottom + 8 + size * 1.16 : r.top - 8 - depth;
+      return {
+        dir: dir, size: size, depth: depth, base: base,
+        foot: stopX - dir * clamp(available, 0, size * 1.05), stop: stopX, length: 0
+      };
+    }
+
+    // Beacon Size scales the figure; placement shrinks it further when the lanes are tight.
+    var p = placement(rect, clamp(1.8 * line, 26, 84) * getBeaconScale());
+    if (!p) return;
+
+    function hill() {
+      var crest = p.foot - p.dir * SLOPE_X * p.length;
+      var high = p.base - SLOPE_Y * p.length;
+      var toe = p.stop - p.dir * 2;
+      return '<g class="sled-hill">' +
+        path('M' + crest + ' ' + high + ' L' + p.foot + ' ' + p.base + ' H' + toe +
+          ' Q' + (toe + 4 * p.dir) + ' ' + (p.base + p.depth * 0.48) + ' ' + toe + ' ' + (p.base + p.depth * 0.6) +
+          ' H' + (p.foot - 4 * p.dir) + ' L' + (crest - 2 * p.dir) + ' ' + (high + p.depth) + ' Z', SNOW, true) +
+        path('M' + (crest + p.dir) + ' ' + (high + 1) + ' L' + p.foot + ' ' + (p.base + 1) +
+          ' H' + (toe - p.dir) + ' L' + (p.foot - 5 * p.dir) + ' ' + (p.base + p.depth * 0.45) +
+          ' L' + crest + ' ' + (high + p.depth * 0.49) + 'Z', LIGHT) +
+        '</g>';
+    }
+
+    function rider() {
+      return '<g class="sled-turn">' +
+        '<g class="sled-far-runner">' +
+        path('M-99 -12 L-17 -12 Q-9 -12 -9 -23 Q-9 -27 -5 -27 Q0 -26 -1 -20 Q-3 -5 -17 -5 H-98 Q-107 -6 -109 -10 Q-109 -15 -105 -14Z', '#65798A', true) +
+        path('M-92 -22 H-85 L-87 -9 H-94Z M-35 -22 H-28 L-29 -8 H-36Z', '#8A99A8', true) +
+        '</g>' +
+        path('M-98 -20 L-91 -20 L-94 -6 L-101 -6Z M-27 -21 H-20 L-22 -6 H-30Z', '#8A99A8', true) +
+        path('M-107 -7 Q-103 -5 -96 -5 H-18 Q-9 -6 -9 -17 Q-9 -22 -5 -22 Q0 -22 -1 -15 Q-4 0 -17 0 H-99 Q-109 0 -113 -5 Q-115 -11 -110 -10Z', '#8A99A8', true) +
+        path('M-106 -6 Q-104 -5 -97 -5 H-18 Q-9 -6 -7 -13 Q-8 -3 -18 -2 H-97 Q-104 -2 -106 -6Z', '#BDCBD5') +
+        path('M-105 -30 L-22 -30 Q-16 -30 -15 -25 L-16 -20 Q-17 -17 -23 -17 H-105 Q-109 -18 -108 -23Z', '#6B4A2B', true) +
+        path('M-103 -28 H-22 Q-18 -27 -18 -25 L-19 -23 H-106Z', '#8A6440') +
+        path('M-80 -36 Q-68 -48 -52 -45 Q-39 -43 -29 -33 L-34 -27 L-82 -28Z', COAT_SHADE, true) +
+        path('M-80 -37 Q-62 -51 -47 -42 Q-38 -38 -32 -30 L-37 -26 H-71 Q-80 -29 -80 -37Z', COAT, true) +
+        path('M-39 -27 L-35 -38 Q-32 -44 -25 -43 Q-19 -41 -19 -35 L-21 -27Z', '#405367', true) +
+        path('M-25 -40 Q-21 -39 -23 -33 L-25 -29 H-30Z', '#64798B') +
+        '<g transform="translate(-72 -31)"><g class="sled-pitch">' +
+        '<g transform="translate(15 -27)"><g class="sled-wave">' +
+        path('M-4 -5 Q1 -8 7 -3 L24 12 L19 20 Q15 22 9 17 L-2 7 Q-7 1 -4 -5Z', COAT_SHADE, true) +
+        path('M19 14 Q21 10 24 13 Q27 10 29 14 Q31 17 29 19 Q32 23 28 25 Q25 28 21 25 Q17 25 16 21Z', SKIN, true) +
+        '</g></g>' +
+        path('M-23 2 Q-26 -11 -18 -23 Q-10 -34 2 -33 Q15 -30 19 -15 L13 0 Q-2 6 -23 2Z', COAT, true) +
+        path('M-18 -16 Q-23 -8 -20 0 Q-12 4 -3 2 Q-12 -3 -12 -14Z', COAT_SHADE) +
+        path('M6 -23 L-1 -11 L8 -4', 'none', true) +
+        path('M5 -3 Q9 -8 15 -5 Q20 -2 19 2 Q18 7 14 6 Q11 9 8 6 Q4 6 4 2Z', SKIN, true) +
+        '<g transform="translate(-14 -35)"><g class="sled-scarf">' +
+        path('M3 -3 Q-11 -1 -25 -10 L-31 -4 Q-23 4 -14 5 L-31 9 L-26 16 Q-12 16 2 7Z', SCARF, true) +
+        path('M-28 -4 Q-17 3 -10 2 Q-20 -2 -25 -7Z M-26 10 Q-14 9 -7 5 Q-14 12 -24 13Z', '#59AAB1') +
+        '</g></g>' +
+        path('M-23 -40 Q-12 -36 7 -39 Q13 -36 10 -30 Q0 -26 -18 -31 Q-24 -32 -23 -40Z', SCARF, true) +
+        path('M-21 -54 Q-13 -68 6 -66 Q22 -64 23 -50 Q23 -36 8 -34 Q-11 -33 -21 -44Z', SKIN, true) +
+        path('M-21 -51 Q-13 -49 -8 -55 Q-3 -49 3 -56 Q6 -52 11 -58 Q15 -54 21 -54 L22 -61 L6 -68 L-15 -62Z', '#6B4A2B', true) +
+        path('M-17 -46 Q-14 -40 -4 -38 Q-11 -41 -11 -46Z', '#B9845F') +
+        '<ellipse cx="7" cy="-48" rx="2" ry="3" fill="' + INK + '"/>' +
+        '<ellipse cx="17" cy="-47" rx="2" ry="3" fill="' + INK + '"/>' +
+        path('M12 -40 Q15 -38 18 -40', 'none', true) +
+        path('M-21 -62 Q-28 -63 -28 -69 Q-32 -75 -26 -78 Q-22 -82 -17 -79 Q-11 -80 -10 -74 Q-8 -69 -14 -65Z', LIGHT, true) +
+        path('M-28 -70 Q-29 -75 -24 -76 Q-26 -70 -19 -68 L-15 -68 L-20 -64Z', SHADE) +
+        path('M-24 -44 Q-30 -49 -27 -59 Q-24 -73 -8 -73 Q12 -76 23 -61 Q25 -57 22 -55 Q3 -60 -24 -44Z', '#D9A441', true) +
+        path('M-24 -54 Q-10 -69 13 -68 Q-10 -67 -25 -49Z', '#A77831') +
+        path('M-16 -65 Q-9 -72 1 -70 Q7 -70 11 -68 Q-1 -69 -16 -61Z', '#ECBA58') +
+        '</g></g></g>';
+    }
+
+    function spray(chunks) {
+      return '<g class="sled-spray">' +
+        path('M-43 -3 Q-29 -5 -28 -13 Q-24 -24 -18 -19 Q-19 -25 -13 -30 Q-6 -34 -5 -28 Q-5 -23 -12 -17 Q-3 -21 -4 -14 Q-5 -9 -13 -7 Q-5 -8 -6 -3 Q-7 0 -16 0 H-38 Q-46 0 -43 -3Z', SNOW, true) +
+        path('M-38 -3 Q-23 -5 -17 -16 Q-19 -10 -12 -13 Q-15 -7 -20 -6 Q-9 -7 -9 -4 Q-13 -1 -38 -3Z', SHADE) +
+        path('M-26 -9 Q-22 -13 -21 -17 Q-18 -20 -17 -17 Q-19 -13 -26 -9Z M-16 -21 Q-11 -30 -8 -29 Q-7 -26 -16 -21Z', LIGHT) +
+        chunks.map(function (chip) {
+          var radius = chip[2];
+          var pose = lite ? ' transform="translate(' + chip[0] + ' ' + chip[1] + ')"' : '';
+          return '<g data-particle=""' + pose + '>' +
+            path('M' + (-radius) + ' 0 Q' + (-radius * 0.68) + ' ' + (-radius) + ' 1 ' + (-radius) +
+              ' Q' + radius + ' ' + (-radius) + ' ' + radius + ' 0 Q' + radius + ' ' + radius + ' 0 ' + radius +
+              ' Q' + (-radius) + ' ' + radius + ' ' + (-radius) + ' 0Z', SNOW, true) +
+            path('M' + (-radius * 0.53) + ' 1 Q1 2 ' + (radius * 0.68) + ' -1 Q' +
+              (radius * 0.64) + ' ' + (radius * 0.8) + ' ' + (-radius * 0.53) + ' 1Z', SHADE) +
+            '</g>';
+        }).join('') + '</g>';
+    }
+
+    // ---- DOM: a viewport-sized box placed at the current scroll offset, so it never extends the document ----
+    var scale = p.size / HEIGHT;
+    var facing = 'scale(' + p.dir * scale + ' ' + scale + ')';
+    var chunks = lite ? POWDER.slice(0, 4) : POWDER;
+    var box = document.createElement('div');
+    box.className = 'oc-beacon oc-beacon-transient oc-sled';
+    box.setAttribute('aria-hidden', 'true');
+    box.style.cssText = 'position:absolute;left:' + window.scrollX + 'px;top:' + window.scrollY + 'px;width:' + vw +
+      'px;height:' + vh + 'px;overflow:hidden;pointer-events:none;z-index:2147483642';
+    box.innerHTML = '<svg width="' + vw + '" height="' + vh + '" style="display:block;overflow:visible" aria-hidden="true">' +
+      (lite || !p.length ? '' : hill()) +
+      '<g class="sled-carrier"><g transform="' + facing + '">' + rider() + '</g></g>' +
+      '<g transform="translate(' + p.stop + ' ' + (p.base - 1) + ') ' + facing + '">' + spray(chunks) + '</g></svg>';
+
+    // Every Animation hangs off the box cancelBeacons() selects (rule 4); each cleans up on finish or cancel (rule 5).
+    var dur = getBeaconDuration(DUR);
+    var anims = [];
+    box.__waapiAnims = anims;
+    var gone = function () { box.remove(); };
+    // Keyframe lists end at offset 1 so the held value never drifts back to the underlying style.
+    function play(el, steps, property) {
+      var last = steps[steps.length - 1];
+      if (last[0] < DUR) steps = steps.concat([[DUR, last[1]]]);
+      var a = el.animate(steps.map(function (step) {
+        var frame = { offset: step[0] / DUR };
+        frame[property] = step[1];
+        if (step[2]) frame.easing = step[2];
+        return frame;
+      }), { duration: dur, fill: 'both' });
+      anims.push(a);
+      a.finished.then(gone).catch(gone);
+    }
+    function tilt(el, steps) {
+      play(el, steps.map(function (step) { return [step[0], 'rotate(' + step[1] + 'deg)', step[2]]; }), 'transform');
+    }
+    function node(selector) { return box.querySelector(selector); }
+
+    play(box, [[0, 0], [lite ? 140 : 105, 1], [1900, 1], [DUR, 0]], 'opacity');
+
+    var stopPose = translate(p.stop, p.base);
+    var skidPose = 'rotate(10deg) scaleX(.89)';
+    var flatPose = 'rotate(0deg) scaleX(1)';
+    tilt(node('.sled-wave'), lite ?
+      [[0, 0], [540, 0], [660, -105], [750, -74], [850, -105], [1000, 0]] :
+      [[0, 0], [1400, 0], [1500, -105], [1560, -74], [1635, -105], [1700, -74], [1775, -105], [1900, 0]]);
+
+    if (lite) {
+      node('.sled-carrier').style.transform = stopPose;
+      node('.sled-turn').style.transform = skidPose;
+      node('.sled-far-runner').style.transform = translate(-5, -7);
+      tilt(node('.sled-pitch'), [[0, 22], [440, 22], [650, 0]]);
+      play(node('.sled-spray'), [[0, 1], [210, 1], [710, 0]], 'opacity');
+      mountOverlay(box);
+      return;
+    }
+
+    var distance = Math.abs(p.stop - p.foot);
+    var brake = p.stop - p.dir * Math.min(distance * 0.56, 11 + p.size * 0.1);
+    var shift = Math.max(0, p.length - p.size * 0.18);
+    var first = translate(p.foot - p.dir * SLOPE_X * shift, p.base - SLOPE_Y * shift);
+    play(node('.sled-carrier'), [
+      [0, first, 'cubic-bezier(.46,.12,.7,.68)'], [p.length ? 745 : 90, translate(p.foot, p.base)],
+      [1000, translate(brake, p.base), 'cubic-bezier(.25,.7,.48,1)'], [1400, stopPose]
+    ], 'transform');
+    var turning = p.length ?
+      [[0, 'rotate(20deg) scaleX(1)'], [725, 'rotate(20deg) scaleX(1)'], [895, flatPose]] :
+      [[0, flatPose]];
+    turning.push([1000, flatPose], [1210, 'rotate(12deg) scaleX(.86)', 'ease-out'], [1400, skidPose]);
+    play(node('.sled-turn'), turning, 'transform');
+    play(node('.sled-far-runner'), [
+      [0, translate(0, 0)], [1000, translate(0, 0)], [1210, translate(-6, -8)], [1400, translate(-5, -7)]
+    ], 'transform');
+    tilt(node('.sled-pitch'), [[0, 0], [1000, 0], [1200, 23], [1360, 14], [1470, 0]]);
+    tilt(node('.sled-scarf'), [[0, 3], [1020, 3], [1180, -16], [1300, 16], [1420, -6], [1520, 0]]);
+    play(node('.sled-spray'), [[0, 0], [1040, 0], [1160, 1], [1320, 1], [1500, 0]], 'opacity');
+    box.querySelectorAll('[data-particle]').forEach(function (chip, i) {
+      var piece = chunks[i];
+      var launch = 1040 + i * 7;
+      play(chip, [
+        [0, translate(-26, -3) + ' scale(.28)'], [launch, translate(-26, -3) + ' scale(.28)', 'ease-out'],
+        [launch + 165, translate(piece[0], piece[1]) + ' scale(1)'],
+        [1390, translate(piece[0] - 2, piece[1] + 8) + ' scale(.72)']
+      ], 'transform');
+    });
+
+    mountOverlay(box);
+  }
+
+  function animateSkater(rect) {
+    if (!rect || rect.width === 0 || rect.height === 0) return;
+
+    var lite = !!settings.performanceMode;
+    var DUR = 3200;
+    var INK = '#2B3A4A', COAT = '#4F6D9A', SHADE = '#3B5378', SCARF = '#2F8F9D', SKIN = '#D8A47F';
+    var HI = '#E8F6FC', ICE = '#BFE3F2';
+    function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
+    function point(x, y) { return { x: x, y: y }; }
+    function distance(a, b) { return Math.hypot(b.x - a.x, b.y - a.y); }
+    function px(n) { return n.toFixed(3) + 'px'; }
+    function translate(p) { return 'translate(' + px(p.x) + ',' + px(p.y) + ')'; }
+    function path(d, fill, extra) { return '<path d="' + d + '" fill="' + fill + '" ' + (extra || '') + '/>'; }
+
+    var boot =
+      path('M-8 -5v4h-3q-3 0-2 2H9q6 0 7-4l-3 .4H5v-3z', '#8A99A8') +
+      path('M-7 -18h9q-.5 6 4 8l5 2q4 2 3 6H-8q-3-1-2-5z', '#E6EDF3') +
+      path('M-4 -14h5m-5 4h8M-9 0H9', 'none', 'stroke="' + ICE + '" stroke-width="1.5"');
+    var head =
+      path('M-10 -14Q-12 -5-5 -2l5 3L2 -3q7 3 10-2l.5-5 3-2-3-3-2-6z', SKIN) +
+      path('M-10 -17Q-4 -22 7 -18L3 -10q-4-5-6 0l-1 6-5-1z', INK) +
+      path('M-12 -15q-4-5 1-10 6-6 15-7 7 0 8 8l6 1q4 1 0 4l-18 3z', '#D9A441') +
+      path('M-12 -15q12-7 25-9l5 1q4 1 0 4l-18 3z', '#B3852F', 'stroke="none"') +
+      path('M-10 -23q6-6 13-6', 'none', 'stroke="#F2C874" stroke-width="1.8"') +
+      path('M9 -13h1m-2 7 3-1', 'none', 'stroke-width="1.7"');
+    function skateAt(transform) { return '<g transform="' + transform + '">' + boot + '</g>'; }
+    function headAt(transform) { return '<g transform="' + transform + '">' + head + '</g>'; }
+
+    var glide =
+      skateAt('translate(-51 -29) rotate(-49)') +
+      path('M-5 -49-20-42-47-41l-5 11q20 1 34-2L5 -38z', '#35485B') +
+      path('M-6 -49q15-2 18 9L7-26 3-15H-8l3-15-6-11z', INK) +
+      skateAt('translate(0 -2)') +
+      path('M14-77q9 1 17 9l19 8-5 7-24-5-13-9z', SHADE) +
+      path('M48-61q12 .5 11 5-1 3-8 2l-6 1z', SKIN) +
+      path('M16-74Q5-84-6-83q-12 1-27-7l3 8-6 3q13 6 24 5l16 5z', SCARF) +
+      path('M17-79q-11-5-20 8-5 9-10 14l-13 8q9 13 28 14 1-13 18-25 6-6 4-14z', COAT) +
+      path('M22-74q-3 15-23 24l-15 9q7 4 18 6 2-13 18-25 6-6 4-14z', SHADE, 'stroke="none"') +
+      path('M6-73q-12 5-23 5l-21-2-2 9q23 5 37 1l13-6z', COAT) +
+      path('M-37-69q-11-3-14 2-1 4 6 4l-2 2 8 1z', SKIN) +
+      headAt('translate(20 -71) scale(.84)') +
+      path('M9-81q7 8 17 7l-1 7q-13 2-21-8z', SCARF) +
+      path('M-3-50l-9 4', 'none', 'stroke="#7892B8" stroke-width="2"');
+
+    var transverse =
+      skateAt('translate(16 -18) rotate(36) scale(.8)') +
+      path('M-12-47 11-47l-3 12 11 7-6 11-16-10-5 13-10-3 4-20z', INK) +
+      skateAt('translate(0 -2)') +
+      path('M-4-73q-11-7-25-3l-12 9 13-2 6 3 18 1z', SCARF) +
+      path('M-13-73-33-55l6 8 20-13m15-12 23 13-4 9-22-10', COAT) +
+      path('M-34-56q-10 6-7 9 4 3 13-1zm65-3q11 5 8 9-2 3-12 0z', SKIN) +
+      path('M-13-74q13-5 25 1L9-59l6 18q-18 8-34-2l5-15z', COAT) +
+      path('M-2-67q2 16-4 29l-11-4 5-16z', SHADE, 'stroke="none"') +
+      headAt('translate(0 -71) scale(.84)') +
+      path('M-10-77q9 7 21 2l-2 8q-11 4-20-3z', SCARF);
+
+    var spin =
+      skateAt('translate(-8 -10) rotate(32) scale(.84)') +
+      path('M-9-48h19L4-28l-8 13-9-4 7-16z', '#35485B') +
+      path('M-12-46 1-48l5 14 1 19H-3l-3-16z', INK) +
+      skateAt('translate(0 -2)') +
+      path('M-10-66q-12-11-22-3l5 3-1 6q9-5 18 1z', SCARF) +
+      path('M-10-62q-11-2-18 7l6 5q6-6 14-6z', '#277881') +
+      path('M-13-68q11-7 23-1l-2 13 7 13q-15 7-32 2l5-17z', COAT) +
+      path('M5-67q-1 17 8 24-9 4-20 4 7-9 6-18z', SHADE, 'stroke="none"') +
+      headAt('translate(-1 -65) scale(.69)') +
+      path('M-9-72q8 6 16 3l1 6q-8 3-17-2z', SCARF) +
+      path('M-11-62q-10-8-13-19 2-10 15-18l5 5q-8 5-10 13l8 13z', COAT) +
+      path('M8-64q9-7 13-17-3-11-14-18l-5 5q8 6 9 13L3-70z', COAT) +
+      path('M-10-97q3-4 8-4 4 2 0 5l-4 3zM8-97q-3-4-8-4-4 2 0 5l4 3z', SKIN) +
+      path('M-4-59q2 7 0 14', 'none', 'stroke="#7892B8" stroke-width="1.8"');
+
+    function actor(markup, opacity) {
+      var el = document.createElement('div');
+      el.style.cssText = 'position:absolute;inset:0;transform-origin:50% 100%;opacity:' + opacity + ';';
+      el.innerHTML = '<svg width="100%" height="100%" viewBox="-65 -100 130 100" style="display:block;overflow:visible">' +
+        '<g stroke="' + INK + '" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">' + markup + '</g></svg>';
+      return el;
+    }
+    function lengths(points) {
+      var length = 0;
+      return points.map(function (p, i) {
+        if (i) length += distance(points[i - 1], p);
+        return length;
+      });
+    }
+
+    // ---- Geometry (viewport space, pre-scroll; the overlay itself is placed in document space) ----
+    var root = document.documentElement;
+    var vw = root.clientWidth || window.innerWidth, vh = root.clientHeight || window.innerHeight;
+    var firstLine;
+    try {
+      var rg = searchRanges[activeIndex];
+      firstLine = rg && rg.getClientRects()[0];
+    } catch (e) {}
+    // A wide or wrapped match keeps the skater at the line-height scale; Beacon Size scales the figure.
+    var line = Math.min(rect.height, (firstLine && firstLine.height) || rect.height);
+    var height = clamp(2.2 * line, 32, 100) * getBeaconScale();
+    var half = height / 2;
+    var ox = rect.left + rect.width / 2, oy = rect.top + rect.height / 2;
+    function axis(extent) { return Math.max(Math.SQRT2 * (extent / 2 + 6), extent / 2 + 12) + 4; }
+    var a = axis(rect.width), b = axis(rect.height);
+
+    var leftRoom = ox, rightRoom = vw - ox;
+    var roomierSide = rightRoom >= leftRoom ? 1 : -1;
+    // Lite plants the figure on the guide oval's end, so the end must clear the glyph box (plus the 6px margin)
+    // by the figure's half-width, which scales with Beacon Size.
+    var liteRx = Math.max(a, rect.width / 2 + 8 + 0.65 * height);
+    var side = lite && rightRoom >= liteRx + height * 0.33 + 3 ? 1 : roomierSide;
+
+    // The Lite oval stays on the guide. In Full the skater's centre follows a wider oval, projected
+    // down to the blade with room for the extended skate and arms at the corners.
+    var guideY = oy + half;
+    var cy = lite ? oy : clamp(guideY, Math.min(height + 5, vh - 12), vh - 12);
+    var rx = lite ? liteRx : Math.max(a + half, Math.SQRT2 * (rect.width / 2 + height * 0.58 + 7));
+    var ry = lite ? b : Math.max(b + half, Math.SQRT2 * (rect.height / 2 + half + 7 + Math.abs(guideY - cy)));
+    var crossing = ox + side * rx;
+    var room = (side > 0 ? rightRoom : leftRoom) - rx;
+    var lobe = clamp(room - height * 0.4, 18, height * 1.22);
+    var shear = Math.min(lobe * 0.17, 13);
+    var route = [];
+
+    function trace(count, start, end, at) {
+      var points = [];
+      for (var i = 0; i <= count; i++) points.push(at(2 * Math.PI * i / count));
+      var cum = lengths(points);
+      points.forEach(function (p, i) {
+        if (!i && route.length) return;
+        route.push({ x: p.x, y: p.y, ms: start + (end - start) * cum[i] / cum[count] });
+      });
+    }
+    if (!lite) trace(44, 0, 740, function (t) { return point(crossing + side * (lobe * (1 - Math.cos(t)) / 2 + shear * Math.sin(t)), cy + ry * Math.sin(t)); });
+    trace(76, lite ? 0 : 740, lite ? 600 : 2200, function (t) { return point(ox + side * rx * Math.cos(t), cy + ry * Math.sin(t)); });
+    var plant = route[route.length - 1];
+    function tangent(i) {
+      var p = route[Math.max(i - 1, 0)], q = route[Math.min(i + 1, route.length - 1)];
+      var len = distance(p, q) || 1;
+      return point((q.x - p.x) / len, (q.y - p.y) / len);
+    }
+
+    // ---- DOM: a viewport-sized box at the current scroll offset, clipped around the match so no paint enters its glyph box ----
+    var L = rect.left - 6, T = rect.top - 6, R = rect.right + 6, B = rect.bottom + 6;
+    var box = document.createElement('div');
+    box.className = 'oc-beacon oc-beacon-transient oc-skater';
+    box.setAttribute('aria-hidden', 'true');
+    box.style.cssText = 'position:absolute;left:' + window.scrollX + 'px;top:' + window.scrollY + 'px;width:' + vw +
+      'px;height:' + vh + 'px;overflow:hidden;pointer-events:none;z-index:2147483642;' +
+      'clip-path:polygon(evenodd,0 0,' + vw + 'px 0,' + vw + 'px ' + vh + 'px,0 ' + vh + 'px,0 0,' +
+      L + 'px ' + T + 'px,' + R + 'px ' + T + 'px,' + R + 'px ' + B + 'px,' + L + 'px ' + B + 'px,' + L + 'px ' + T + 'px);';
+    box.innerHTML = '<svg width="' + vw + '" height="' + vh + '" style="display:block;position:absolute;inset:0" fill="none">' +
+      '<g stroke-linecap="round" stroke-linejoin="round"></g></svg>';
+    var trail = box.querySelector('svg');
+    var grooves = trail.querySelector('g');
+
+    // Every Animation hangs off the box cancelBeacons() selects (rule 4); each cleans up on finish or cancel (rule 5).
+    var dur = getBeaconDuration(DUR);
+    var anims = [];
+    box.__waapiAnims = anims;
+    var gone = function () { box.remove(); };
+    // Every frame list ends at DUR (offset 1) so the held value never drifts back to the underlying style.
+    function animate(el, frames) {
+      var an = el.animate(frames.map(function (f) {
+        var kf = { offset: f[0] / DUR };
+        for (var k in f[1]) kf[k] = f[1][k];
+        return kf;
+      }), { duration: dur, fill: 'both' });
+      anims.push(an);
+      an.finished.then(gone).catch(gone);
+    }
+
+    [-2.1, 2.1].forEach(function (gap) {
+      var points = route.map(function (p, i) {
+        var heading = tangent(i);
+        return point(p.x - gap * heading.y, p.y + gap * heading.x);
+      });
+      var cum = lengths(points);
+      var length = cum[cum.length - 1];
+      var d = points.map(function (p, i) { return (i ? 'L' : 'M') + p.x.toFixed(3) + ' ' + p.y.toFixed(3); }).join(' ');
+      var dash = 'stroke-dasharray="' + length + ' ' + length + '" stroke-dashoffset="' + length + '"';
+      grooves.insertAdjacentHTML('beforeend', path(d, 'none', dash + ' stroke="' + INK + '" stroke-width="3.1"') +
+        path(d, 'none', dash + ' stroke="' + (gap < 0 ? ICE : HI) + '" stroke-width="1.35"'));
+      var reveal = route.map(function (p, i) { return [p.ms, { strokeDashoffset: px(length - cum[i]) }]; });
+      reveal.push([DUR, { strokeDashoffset: '0px' }]);
+      animate(grooves.lastElementChild.previousElementSibling, reveal);
+      animate(grooves.lastElementChild, reveal);
+    });
+
+    if (!lite) {
+      [[14, -15, 22], [29, -19, -42], [40, -8, 55], [44, 6, -19], [28, 13, 41], [13, 17, -35]].forEach(function (s, i) {
+        var shaving = document.createElement('div');
+        shaving.setAttribute('data-particle', '');
+        var size = clamp(height * (i % 2 ? 0.11 : 0.09), 4.5, 10);
+        shaving.style.cssText = 'position:absolute;left:' + px(plant.x - size / 2) + ';top:' + px(plant.y - size / 2) +
+          ';width:' + px(size) + ';height:' + px(size) + ';opacity:0;';
+        shaving.innerHTML = '<svg width="100%" height="100%" viewBox="0 0 16 16" style="overflow:visible">' +
+          path('M2 11 7 3 14 6 10 12 4 14z', ICE, 'stroke="' + INK + '" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"') +
+          path('M5 10 8 5l3 1', 'none', 'stroke="' + HI + '" stroke-width="1.8" stroke-linecap="round"') + '</svg>';
+        box.appendChild(shaving);
+        var starts = 2200 + (i % 3) * 28;
+        var burst = function (u, opacity) {
+          return { opacity: opacity, transform: translate(point(side * s[0] * u, s[1] * u)) + ' rotate(' + s[2] * u + 'deg) scale(' + (1 - u * 0.35) + ')' };
+        };
+        animate(shaving, [[0, burst(0, 0)], [starts, burst(0, 0)], [starts + 48, burst(0.3, 1)], [starts + 191, burst(0.83, 0.9)], [starts + 360, burst(1, 0)], [DUR, burst(1, 0)]]);
+      });
+    }
+
+    var skater = document.createElement('div');
+    skater.className = 'skater-figure';
+    skater.style.cssText = 'position:absolute;left:' + px(-0.65 * height) + ';top:' + px(-height) + ';width:' + px(1.3 * height) + ';height:' + px(height) + ';';
+    var spinner = actor(spin, 0);
+    if (lite) {
+      skater.style.transform = translate(plant);
+      spinner.style.transform = 'scaleX(' + side + ')';
+      animate(spinner, [[0, { opacity: 0 }], [600, { opacity: 0 }], [740, { opacity: 1 }], [2700, { opacity: 1 }], [3070, { opacity: 0 }], [DUR, { opacity: 0 }]]);
+    } else {
+      var profile = actor(glide, 1);
+      var turn = actor(transverse, 0);
+      skater.appendChild(profile);
+      skater.appendChild(turn);
+      var moves = route.map(function (p) { return [p.ms, { transform: translate(p), opacity: 1 }]; });
+      moves.push([2700, { transform: translate(plant), opacity: 1 }], [3050, { transform: translate(plant), opacity: 0 }], [DUR, { transform: translate(plant), opacity: 0 }]);
+      animate(skater, moves);
+
+      var looks = route.map(function (p, i) {
+        var motion = tangent(i);
+        var profileWeight = clamp((Math.abs(motion.x) - 0.11) / 0.42, 0, 1);
+        return { ms: p.ms, profileWeight: profileWeight, skating: clamp((2200 - p.ms) / 120, 0, 1), bank: 14 * motion.x, face: Math.sign(motion.x) || 1 };
+      });
+      animate(profile, looks.map(function (l) {
+        return [l.ms, { opacity: l.profileWeight * l.skating, transform: 'rotate(' + l.bank + 'deg) scaleX(' + l.face * (0.69 + 0.31 * l.profileWeight) + ')' }];
+      }).concat([[DUR, { opacity: 0 }]]));
+      animate(turn, looks.map(function (l) {
+        return [l.ms, { opacity: (1 - l.profileWeight) * l.skating, transform: 'rotate(' + l.bank * 0.5 + 'deg)' }];
+      }).concat([[DUR, { opacity: 0 }]]));
+
+      var spinFrames = [[0, { opacity: 0 }], [2080, { opacity: 0 }]];
+      [[2200, 1], [2270, 0.26], [2340, -1], [2410, -0.24], [2480, 1], [2540, 0.25], [2600, -0.88], [2650, -0.24], [2700, 1], [DUR, 1]].forEach(function (w) {
+        spinFrames.push([w[0], { opacity: 1, transform: 'scaleX(' + w[1] * side + ')' }]);
+      });
+      animate(spinner, spinFrames);
+    }
+    skater.appendChild(spinner);
+    box.appendChild(skater);
+    animate(trail, [[0, { opacity: 1 }], [2790, { opacity: 1 }], [3050, { opacity: 0.54 }], [DUR, { opacity: 0 }]]);
+    mountOverlay(box);
+  }
+
+  // Polar Bear Peek (oculist-3eed.5), Winter pack. A polar bear rises from an ice floe below the
+  // match, hooks its paws on the floe, looks at the match, then sinks back. NOT a travel effect
+  // (it stays put under the match), so the rule 9 start-point cascade does not apply.
+  // Placement: below, with the floe 6px clear of the match; above, looking down, when there is
+  // not room below (and more room above). The figure shrinks to fit the room on its side.
+  // Wide match: the floe spans the match; the head stays centred and the paws stay at shoulder width.
+  // Lite drops: the rise, the paw reach, the gaze shift, the ear twitch and the four drops; the held
+  // peek fades in and out.
+  function animatePolarBear(rect) {
+    if (!rect || rect.width === 0 || rect.height === 0) return;
+
+    var lite = !!settings.performanceMode;
+    var DUR = 2600;
+    var INK = '#2B3A4A', FACE = '#1E2533';
+    var FUR = '#E9EEF2', LIGHT = '#F7F9FB', SHADE = '#BCC8D2', INNER = '#C9D6E0';
+    var ICE = '#BFE3F2', ICE_LIGHT = '#E8F6FC', ICE_SHADE = '#8CC3DB';
+
+    function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
+    function svg(width, height, viewBox, art) {
+      return '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height +
+        '" viewBox="' + viewBox + '" style="display:block;overflow:visible">' + art + '</svg>';
+    }
+    function layer(parent, left, top, width, height, art) {
+      var el = document.createElement('div');
+      el.style.cssText = 'position:absolute;left:' + left + 'px;top:' + top +
+        'px;width:' + width + 'px;height:' + height + 'px;';
+      if (art) el.innerHTML = art;
+      parent.appendChild(el);
+      return el;
+    }
+    function polygon(points, fill, outline) {
+      return '<polygon points="' + points.map(function (p) { return p.join(','); }).join(' ') +
+        '" fill="' + fill + '"' + (outline || '') + '/>';
+    }
+
+    // ---- Geometry (viewport space, pre-scroll; the overlay itself is placed in document space) ----
+    var docEl = document.documentElement;
+    var vw = docEl.clientWidth || window.innerWidth, vh = docEl.clientHeight || window.innerHeight;
+    var firstLine;
+    try {
+      var rg = searchRanges[activeIndex];
+      firstLine = rg && rg.getClientRects()[0];
+    } catch (e) {}
+    // A wrapped match keeps the head at one line's scale; Beacon Size then scales the whole figure.
+    var line = Math.min(rect.height, (firstLine && firstLine.height) || rect.height);
+    var headHeight = clamp(1.6 * line, 24, 80) * getBeaconScale();
+    var slab = clamp(headHeight * 0.25, 11, 20);
+    var roomBelow = vh - rect.bottom, roomAbove = rect.top;
+    var above = roomBelow < headHeight + slab + 10 && roomAbove > roomBelow;
+    var room = above ? roomAbove : roomBelow;
+    if (room < headHeight + slab + 10) {
+      headHeight = Math.max(24, Math.min(headHeight, room - slab - 10));
+      slab = clamp(headHeight * 0.25, 11, 20);
+    }
+    var k = headHeight / 100;
+    var width = Math.max(rect.width + 32, 1.52 * headHeight), cx = width / 2;
+    var lip = headHeight + 3, height = lip + slab;
+    var top = above ? rect.top - 6 - height : rect.bottom + 6;
+    var outline = ' stroke="' + INK + '" stroke-width="' + Math.max(1.55, headHeight * 0.028) +
+      '" stroke-linejoin="round" vector-effect="non-scaling-stroke"';
+
+    // ---- DOM: a viewport-sized box at the current scroll offset, so a floe wider than the match
+    // never extends the document; the clipped root below keeps all paint outside the glyph box ----
+    var box = document.createElement('div');
+    box.className = 'oc-beacon oc-beacon-transient oc-polarbear';
+    box.setAttribute('data-polarbear', above ? 'above' : 'below');
+    box.setAttribute('aria-hidden', 'true');
+    box.style.cssText = 'position:absolute;left:' + window.scrollX + 'px;top:' + window.scrollY + 'px;width:' + vw +
+      'px;height:' + vh + 'px;overflow:hidden;pointer-events:none;z-index:2147483642;';
+    var root = layer(box, rect.left + rect.width / 2 - cx, top, width, height);
+    root.style.overflow = 'hidden';
+
+    // Every Animation hangs off the box cancelBeacons() selects (rule 4); each cleans up on finish or cancel (rule 5).
+    var dur = getBeaconDuration(DUR);
+    var anims = [];
+    box.__waapiAnims = anims;
+    var gone = function () { box.remove(); };
+    // Every frame list ends at DUR (offset 1) so the held value never drifts back to the underlying style.
+    function play(el, frames) {
+      var last = frames[frames.length - 1];
+      if (last[0] < DUR) frames = frames.concat([[DUR, last[1]]]);
+      var an = el.animate(frames.map(function (frame) {
+        return Object.assign({ offset: frame[0] / DUR }, frame[1]);
+      }), { duration: dur, fill: 'both' });
+      anims.push(an);
+      an.finished.then(gone).catch(gone);
+    }
+    function xf(x, y, angle) { return 'translate(' + x + 'px,' + y + 'px) rotate(' + (angle || 0) + 'deg)'; }
+    function move(t, x, y, angle, easing) {
+      return [t, { transform: xf(x, y, angle), easing: easing || 'linear' }];
+    }
+
+    // The lowered central lip exposes the bear even when the match spans the whole floe.
+    var reach = Math.min(46 * k, cx - 24 * k);
+    var shelf = Math.min(cx * 0.89, Math.max(reach + 23 * k, 26));
+    var rim = above ? lip : 1.25;
+    var bend = Math.min(cx - 5, shelf + 44 * k);
+    var edge = [[1.25, rim + 4], [Math.min(13, (cx - bend + 5) / 2), rim],
+      [cx - bend, rim + (above ? 0 : 2)], [cx - shelf, lip],
+      [cx + shelf, lip], [cx + bend, rim + (above ? 0 : 3)],
+      [width - Math.min(14, (cx - bend + 5) / 2), rim + 1], [width - 1.25, rim + 5]];
+    var lower = edge.slice().reverse().map(function (p, i) {
+      return [p[0] + (i === 0 ? -6 : i === edge.length - 1 ? 6 : 0),
+        Math.min(p[1] + slab - 1.25, height - 1.25) - (i === 0 || i === edge.length - 1 ? 2 : 0)];
+    });
+    var glint = edge.slice().reverse().map(function (p, i) {
+      return [p[0], p[1] + (i % 2 ? 0.25 : 0.48) * slab];
+    });
+    var floeArt = polygon(edge.concat(lower), ICE_SHADE) +
+      polygon([edge[3], edge[4], lower[3], lower[4]], ICE) +
+      polygon(edge.concat(glint), ICE_LIGHT) +
+      polygon(edge.concat(lower), 'none', outline);
+
+    // The ice lip clips the body in scene coordinates while the head can rise and turn.
+    var behind = layer(root, 0, 0, width, lip);
+    behind.style.clipPath = 'inset(0)';
+    var head = layer(behind, cx - 56 * k, lip - 95 * k, 112 * k, 104 * k);
+    head.style.transformOrigin = '50% ' + 79 * k + 'px';
+    function portrait(art) { return svg(112 * k, 104 * k, '-56 0 112 104', art); }
+    var ears = [-1, 1].map(function (side) {
+      var x = side * 35, y = side === -1 ? 14 : 16;
+      var ear = layer(head, 0, 0, 112 * k, 104 * k, portrait(
+        '<circle cx="' + x + '" cy="' + y + '" r="12.5" fill="' + FUR + '"' + outline + '/>' +
+        '<circle cx="' + (x - side) + '" cy="' + (y + 1.5) + '" r="7.5" fill="' + INNER + '"/>'));
+      ear.style.transformOrigin = (56 + x - side * 4) * k + 'px ' + 24 * k + 'px';
+      return ear;
+    });
+    var skull = 'M-48 67C-48 43-39 25-23 18C-5 9 18 12 33 27C44 38 49 52 49 67' +
+      'C49 87 32 100 3 101C-28 101-48 88-48 67Z';
+    layer(head, 0, 0, 112 * k, 104 * k, portrait(
+      '<path d="' + skull + '" fill="' + FUR + '"/>' +
+      '<path d="M28 23C38 44 38 69 24 84C14 94-2 95-19 96C-11 99-4 100 4 100C32 99 48 86 48 67C48 49 40 32 28 23Z" fill="' + SHADE + '"/>' +
+      '<path d="M-39 43C-35 31-19 21-6 21C6 21 4 26-8 30C-21 34-28 44-36 46Q-41 47-39 43Z" fill="' + LIGHT + '"/>' +
+      '<path d="' + skull + '" fill="none"' + outline + '/>' +
+      '<ellipse cx="-23" cy="49" rx="6.2" ry="8" fill="' + LIGHT + '"/>' +
+      '<ellipse cx="14" cy="48" rx="6.2" ry="8" fill="' + LIGHT + '"/>'));
+    var gaze = layer(head, 0, 0, 112 * k, 104 * k, portrait(
+      '<ellipse cx="-23" cy="49.5" rx="4.2" ry="5.8" fill="' + FACE + '"/>' +
+      '<ellipse cx="14" cy="48.5" rx="4.2" ry="5.8" fill="' + FACE + '"/>' +
+      '<circle cx="-24.3" cy="47.2" r="1.25" fill="' + LIGHT + '"/>' +
+      '<circle cx="12.7" cy="46.2" r="1.25" fill="' + LIGHT + '"/>'));
+    var muzzle = layer(head, 0, 0, 112 * k, 104 * k, portrait(
+      '<path d="M-29 74C-28 61-17 55-4 55C10 55 22 64 23 76C24 87 14 94-2 95' +
+      'C-17 95-31 87-29 74Z" fill="' + LIGHT + '"/>' +
+      '<path d="M-30 76C-24 88-9 89 0 89C12 89 19 85 23 77C22 90 10 95-3 95C-16 95-28 89-30 76Z" fill="' + INNER + '"/>' +
+      '<path d="M-17 62C-17 57-9 55-3 56C4 56 10 58 10 62C10 66 1 72-4 73' +
+      'C-9 72-17 67-17 62Z" fill="' + FACE + '"/>' +
+      '<path d="M-4 71V77Q-1 83 7 79" fill="none" stroke="' + FACE +
+      '" stroke-width="2.1" stroke-linecap="round"/>'));
+    var floe = layer(root, 0, 0, width, height, svg(width, height, '0 0 ' + width + ' ' + height, floeArt));
+    var pawWindow = layer(root, 0, 0, width, height);
+    var paws = [-1, 1].map(function (side) {
+      var art = '<path d="M-17 1C-15-7-6-13 3-13C12-13 18-7 18 1Q20 9 11 9H-10Q-20 9-17 1Z" fill="' + FUR + '"' + outline + '/>' +
+        '<path d="M-14 4C-8 7 11 7 16 0Q18 7 11 7H-11Q-15 7-14 4Z" fill="' + SHADE + '"/>' +
+        '<path d="M-12-2Q-8-10 4-10Q1-7-8-3Q-12-1-12-2Z" fill="' + LIGHT + '"/>' +
+        '<path d="M2 7Q2 3 0 2M10 7Q10 3 8 2" fill="none" stroke="' + INK + '" stroke-width="2.2" stroke-linecap="round"/>';
+      return layer(pawWindow, cx + side * reach - 20 * k, lip - 17 * k, 40 * k, 31 * k,
+        svg(40 * k, 31 * k, '-20 -17 40 31', '<g transform="scale(' + -side + ' 1)">' + art + '</g>'));
+    });
+
+    var turn = above ? 8 : -7, lookY = (above ? 2.25 : -2.5) * k;
+    var muzzleY = (above ? 5 : -3) * k;
+    var fade;
+    if (lite) {
+      head.style.transform = xf(0, 0, turn);
+      gaze.style.transform = xf(-1.25 * k, lookY);
+      muzzle.style.transform = xf(0, muzzleY);
+      fade = [[0, { opacity: 0 }], [200, { opacity: 1 }], [2200, { opacity: 1 }], [DUR, { opacity: 0 }]];
+    } else {
+      play(floe, [[0, { transform: 'scale(.12,.45)', opacity: 0, easing: 'ease-out' }],
+        [300, { transform: 'scale(1)', opacity: 1 }]]);
+      play(head, [move(0, 0, 99 * k), move(300, 0, 99 * k, 0, 'ease-out'), move(500, 0, 82 * k),
+        move(800, 0, 76 * k, 0, 'ease-in-out'), move(1200, 0, 0, 0, 'ease-in-out'),
+        move(1480, 0, 0, turn), move(1900, 0, 0, turn, 'ease-in'),
+        move(2230, 0, 39 * k, -turn * 0.4, 'ease-in'), move(2490, 0, 99 * k)]);
+      play(gaze, [move(0, 0, 0), move(1200, 0, 0, 0, 'ease-out'),
+        move(1430, -1.25 * k, lookY), move(1900, -1.25 * k, lookY), move(2180, 0, 0)]);
+      play(muzzle, [move(0, 0, 0), move(1200, 0, 0, 0, 'ease-out'),
+        move(1480, 0, muzzleY), move(1900, 0, muzzleY), move(2180, 0, 0)]);
+      ears.forEach(function (ear, i) {
+        var delay = i * 26;
+        play(ear, [move(0, 0, 0), move(1480 + delay, 0, 0, 0, 'ease-out'),
+          move(1545 + delay, 0, -1.5 * k, i ? 18 : -16, 'ease-in-out'), move(1650 + delay, 0, 0)]);
+      });
+      var behindLip = 'inset(0 0 ' + slab + 'px 0)', overLip = 'inset(0)';
+      play(pawWindow, [[0, { clipPath: behindLip }], [635, { clipPath: behindLip }],
+        [770, { clipPath: overLip }], [2220, { clipPath: overLip }], [2360, { clipPath: behindLip }]]);
+      paws.forEach(function (paw, i) {
+        var side = i ? 1 : -1;
+        play(paw, [move(0, -side * 8 * k, 18 * k), move(500, -side * 8 * k, 18 * k, 0, 'ease-out'),
+          move(635, side * 2 * k, -8 * k, side * 18, 'ease-in'),
+          move(800, 0, 0), move(2160, 0, 0, 0, 'ease-out'),
+          move(2260, -side * 3 * k, -5 * k, side * 13, 'ease-in'), move(2450, -side * 8 * k, 18 * k)]);
+      });
+      [[830, -1, 31, 22], [880, 1, 27, 27], [960, -1, 22, 14], [1000, 1, 36, 16]].forEach(function (drop) {
+        var t = drop[0], side = drop[1], size = Math.max(5.5, 10 * k);
+        var splash = layer(root, cx + side * drop[2] * k - size / 2, lip - size * 0.8, size, size,
+          svg(size, size, '0 0 10 10', '<path d="M5 1C5 1 1.6 4.2 1.6 6.1A3.4 3.4 0 0 0 8.4 6.1C8.4 4.2 5 1 5 1Z"' +
+            ' fill="#D6ECFA"' + outline + '/>'));
+        splash.setAttribute('data-particle', '');
+        play(splash, [[0, { opacity: 0, transform: 'translate(0,0)' }], [t, { opacity: 0, transform: 'translate(0,0)' }],
+          [t + 105, { opacity: 1, transform: 'translate(' + side * 15 * k + 'px,' + -drop[3] * k + 'px)' }],
+          [t + 260, { opacity: 0, transform: 'translate(' + side * 27 * k + 'px,' + -5 * k + 'px)' }]]);
+      });
+      fade = [[0, { opacity: 1 }], [2240, { opacity: 1 }], [DUR, { opacity: 0 }]];
+    }
+
+    play(root, fade);
+    mountOverlay(box);
+  }
+
+  // Frost Frame (oculist-3eed.6), Winter pack. Ice crystals grow along the four edges of the match
+  // into a jagged frame, the frame cracks into six pieces, and the pieces fall away. NOT a travel
+  // effect (it stays put around the match), so the rule 9 start-point cascade does not apply.
+  // Placement: surrounds the match at 6px clearance; the crystals compress against tight viewport
+  // edges (decided from the pre-scroll viewport rect). The box carries a fixed cutout over the match
+  // plus its 6px clearance, so nothing paints inside it, including the pieces that fall behind it.
+  // Wide match: the runs between the local-sized fronds lengthen, and the six breaks spread around
+  // the perimeter.
+  // Lite drops: the growth reveal, the crack and the falling shards; the full frame fades in, holds
+  // and fades out.
+  var frostRuns = 0;
+  function animateFrost(rect) {
+    if (!rect || rect.width === 0 || rect.height === 0) return;
+
+    var lite = !!settings.performanceMode;
+    var DUR = 2400, SNAP = 1800;
+    var GAP = 6.5; // Half a pixel past the six-pixel clearance, for antialiasing.
+    var STROKE = 1.75;
+    var INK = '#264052', ICE = '#BDE7F3', SHINE = '#EFFAFF', BLUE = '#75BEDB', SHADE = '#468EAF';
+    var BRANCH = [[0, .27], [.34, .28], [.63, .82], [.92, 1], [.85, .56],
+      [1.20, .70], [1.09, .37], [1.34, .16], [1.51, .19], [1.86, .63],
+      [1.84, .32], [2.19, 0]];
+    var scale = getBeaconScale();
+    // Ids live in the page's document, so each run gets its own prefix.
+    var uid = 'oc-frost' + (++frostRuns) + '-';
+
+    function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
+    function xy(p) { return p.map(function (n) { return n.toFixed(3); }).join(' '); }
+    function px(p) { return p.map(function (n) { return n + 'px'; }).join(' '); }
+    function linePath(points) { return 'M' + points.map(xy).join('L'); }
+    function polygon(points) { return linePath(points) + 'Z'; }
+    function length(points) {
+      return points.slice(1).reduce(function (sum, p, i) {
+        return sum + Math.hypot(p[0] - points[i][0], p[1] - points[i][1]);
+      }, 0);
+    }
+    var outline = 'stroke="' + INK + '" stroke-width="' + STROKE + '" stroke-linejoin="round"';
+    function shape(d, fill, extra) { return '<path d="' + d + '" fill="' + fill + '" ' + (extra || '') + '/>'; }
+    function transform(dx, dy, rot) { return 'translate(' + dx + 'px, ' + dy + 'px) rotate(' + rot + 'deg)'; }
+
+    // ---- Geometry (viewport space, pre-scroll; the overlay itself is placed in document space) ----
+    var docEl = document.documentElement;
+    var vw = docEl.clientWidth || window.innerWidth, vh = docEl.clientHeight || window.innerHeight;
+    var firstLine;
+    try {
+      var rg = searchRanges[activeIndex];
+      firstLine = rg && rg.getClientRects()[0];
+    } catch (e) {}
+    // A wrapped match keeps the crystals at one line's scale; Beacon Size then scales them.
+    var line = Math.min(rect.height, (firstLine && firstLine.height) || rect.height);
+    var tip = clamp(0.82 * line, 12, 29) * scale;
+
+    function perimeter() {
+      var inset = GAP + STROKE / 2;
+      var left = rect.left - inset, top = rect.top - inset;
+      var right = rect.right + inset, bottom = rect.bottom + inset;
+      var corners = [[left, top], [right, top], [right, bottom], [left, bottom]];
+      var axes = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+      var rooms = [top, vw - right, vh - bottom, left];
+      var edges = corners.map(function (c, i) {
+        var dx = axes[i][0], dy = axes[i][1];
+        var room = rooms[i] - 1.5;
+        var band = clamp(room, 2.8, 4 + 0.24 * tip);
+        return {
+          n: [dy, -dx],
+          len: dx ? right - left : bottom - top,
+          room: room,
+          band: band,
+          tip: clamp(room - band, 0, tip),
+          at: function (s, rise) { return [c[0] + dx * s + dy * rise, c[1] + dy * s - dx * rise]; }
+        };
+      });
+
+      function corner(i, rise) {
+        var prev = edges[(i + 3) % 4], edge = edges[i];
+        var priorRise = rise(prev), nextRise = rise(edge);
+        return [corners[i][0] + prev.n[0] * priorRise + edge.n[0] * nextRise,
+          corners[i][1] + prev.n[1] * priorRise + edge.n[1] * nextRise];
+      }
+
+      var outer = [], ridge = [], facets = [];
+      edges.forEach(function (edge, i) {
+        var span = Math.min(tip, edge.len / 5.7);
+        var at = edge.at, len = edge.len, band = edge.band;
+        var point = corner(i, function (side) { return side.band + side.tip * (side === edge ? 0.91 : 1); });
+        var joint = corner(i, function (side) { return side.band * 0.42; });
+        var last = edges[(i + 3) % 4];
+        var base = at(0, band + 0.27 * edge.tip);
+        var priorBase = last.at(last.len, last.band + 0.27 * 0.77 * last.tip);
+        outer.push(point);
+        ridge.push(joint, at(len * 0.24, band * 0.39), at(len * 0.51, band * 0.63), at(len * 0.79, band * 0.48));
+        facets.push(shape(polygon([point, joint, base]), i % 2 ? BLUE : SHINE),
+          shape(polygon([priorBase, point, joint]), i % 2 ? SHINE : SHADE));
+
+        function arm(dir, armScale) {
+          var points = BRANCH.map(function (b) {
+            return at(dir > 0 ? b[0] * span : len - b[0] * span, band + b[1] * edge.tip * armScale);
+          });
+          var root = at(dir > 0 ? span * 0.54 : len - span * 0.54, band * 0.36);
+          var foot = points[0], heel = points[1], shoulder = points[2], peak = points[3], notch = points[4],
+            barb = points[5], cleft = points[6], stem = points[7], fork = points[8], spur = points[9],
+            split = points[10], end = points[11];
+          facets.push(shape(polygon([foot, heel, shoulder, peak, root]), SHINE),
+            shape(polygon([root, peak, notch, barb, cleft, stem]), BLUE),
+            shape(polygon([root, notch, barb]), SHINE),
+            shape(polygon([stem, fork, spur, split, end]), ICE),
+            shape(polygon([fork, spur, split]), SHINE));
+          return points;
+        }
+        var forward = arm(1, 1);
+        var backward = arm(-1, 0.77).reverse();
+        outer.push.apply(outer, forward);
+        outer.push(at(len * 0.47, band * 0.86), at(len * 0.52, band * 1.05));
+        outer.push.apply(outer, backward);
+      });
+      var frame = polygon(outer) + polygon(corners);
+      var face = shape(frame, ICE, 'fill-rule="evenodd"') +
+        '<g clip-path="url(#' + uid + 'ice)">' + shape(polygon(outer) + polygon(ridge), BLUE, 'fill-rule="evenodd"') +
+        facets.join('') + '</g>' + shape(frame, 'none', outline);
+      return { edges: edges, corners: corners, corner: corner, frame: frame, face: face };
+    }
+
+    // The growth reveal: eight white dashed strokes in a mask, two per edge, each running from a corner
+    // toward the middle of its edge.
+    function grow(edges) {
+      var runs = [];
+      edges.forEach(function (edge, i) {
+        [-1, 1].forEach(function (dir) {
+          var other = edges[(i + (dir > 0 ? 3 : 1)) % 4];
+          var extension = other.band + other.tip + 2;
+          var points = [edge.at(dir > 0 ? -extension : edge.len + extension, edge.band / 2),
+            edge.at(edge.len / 2 + dir * 0.16, edge.band / 2)];
+          var end = length(points);
+          var seed = Math.min(end * 0.74, extension + edge.len * 0.09);
+          var begin = 16 + 22 * ((i + (dir < 0 ? 1 : 0)) % 4);
+          runs.push({
+            markup: shape(linePath(points), 'none', 'data-frost-grow stroke="#fff" stroke-width="' +
+              2 * (edge.band + edge.tip + 2) + '" stroke-dasharray="' + end + '" stroke-dashoffset="' + end + '"'),
+            frames: [[0, { strokeDashoffset: end }], [begin, { strokeDashoffset: end }],
+              [begin + 215, { strokeDashoffset: end - seed, easing: 'cubic-bezier(.3,.15,.38,1)' }],
+              [900, { strokeDashoffset: 0 }], [DUR, { strokeDashoffset: 0 }]]
+          });
+        });
+      });
+      return runs;
+    }
+
+    function fracture(ribbon) {
+      var edges = ribbon.edges, corners = ribbon.corners, corner = ribbon.corner;
+      var reach = tip * 2 + 12;
+      var splits = [[0, 0.49], [1, 0.30], [1, 0.71], [2, 0.52], [3, 0.34], [3, 0.69]].map(function (s, i) {
+        var side = s[0], t = s[1], edge = edges[side];
+        var pos = edge.len * t, lean = i % 2 ? -1 : 1;
+        var width = Math.min(1.5 + 0.19 * tip, 0.14 * edge.len);
+        var band = edge.band;
+        var zig = [[-0.64, -2], [0.48, 0.22 * band], [-0.72, 0.54 * band], [0.72, 0.79 * band],
+          [-0.33, band + 1], [0.95, band + tip * 0.56], [0.36, reach]];
+        return {
+          side: side,
+          points: zig.map(function (z) { return edge.at(pos + z[0] * lean * width, z[1]); }),
+          focus: edge.at(pos, band / 2),
+          t: t
+        };
+      });
+
+      var total = edges.reduce(function (sum, edge) { return sum + edge.len; }, 0);
+      var ringCrack = [];
+      edges.forEach(function (edge, side) {
+        var len = edge.len, band = edge.band;
+        ringCrack.push(corner(side, function (e) { return e.band * 0.53; }),
+          edge.at(len * 0.14, band * 0.64), edge.at(len * 0.20, band * 0.32), edge.at(len * 0.29, band * 0.71),
+          edge.at(len * 0.45, band * 0.39), edge.at(len * 0.56, band * 0.60), edge.at(len * 0.70, band * 0.35),
+          edge.at(len * 0.76, band * 0.72), edge.at(len * 0.91, band * 0.48));
+      });
+      ringCrack.push(corner(0, function (e) { return e.band * 0.53; }));
+      var crack = [ringCrack];
+      var timing = [[1490, 1710]];
+      splits.forEach(function (sp) {
+        var before = edges.slice(0, sp.side).reduce(function (sum, edge) { return sum + edge.len; }, 0);
+        var start = 1490 + (before + edges[sp.side].len * sp.t) / total * 210;
+        crack.push(sp.points);
+        timing.push([start, start + 54]);
+      });
+      var traces = crack.map(function (points, i) {
+        var dash = length(points) + 1;
+        var d = linePath(points);
+        return {
+          markup: '<g data-frost-crack stroke-linejoin="round" stroke-dasharray="' + dash + '" stroke-dashoffset="' + dash + '">' +
+            shape(d, 'none', 'stroke="' + SHINE + '" stroke-width="3.7"') +
+            shape(d, 'none', 'stroke="' + INK + '" stroke-width="' + (i ? 1.8 : 1.45) + '"') + '</g>',
+          frames: [[0, { strokeDashoffset: dash }], [timing[i][0], { strokeDashoffset: dash }],
+            [timing[i][1], { strokeDashoffset: 0 }], [DUR, { strokeDashoffset: 0 }]]
+        };
+      });
+
+      var kicks = [[19, -15], [20, 0], [15, 11], [-16, 12], [-20, 0], [-18, -14]];
+      var turns = [13, 17, -10, 11, -16, -12];
+      // The kick and the fall grow with Beacon Size, like the crystals; room at a viewport edge caps the kick.
+      function limit(value, side) {
+        return Math.sign(value) * clamp(edges[side].room * 0.62, 0, Math.abs(value));
+      }
+      function cornerReach() { return reach; }
+      var shards = splits.map(function (from, i) {
+        var to = splits[(i + 1) % splits.length];
+        var around = [];
+        for (var side = from.side; side !== to.side; side = (side + 1) % 4) {
+          around.push(corner((side + 1) % 4, cornerReach));
+        }
+        var focus = around.length ? corners[(from.side + 1) % 4] :
+          from.focus.map(function (n, j) { return (n + to.focus[j]) / 2; });
+        var dx = kicks[i][0] * scale, dy = kicks[i][1] * scale;
+        var x = limit(dx, dx > 0 ? 1 : 3);
+        var y = limit(dy, dy > 0 ? 2 : 0);
+        var arm = Math.max(Math.hypot(from.focus[0] - focus[0], from.focus[1] - focus[1]),
+          Math.hypot(to.focus[0] - focus[0], to.focus[1] - focus[1]));
+        var turn = turns[i] * Math.min(1, 48 / arm);
+        var cut = linePath(from.points) + linePath(to.points);
+        return {
+          clip: '<clipPath id="' + uid + 'chip-' + i + '">' +
+            shape(polygon(from.points.concat(around, to.points.slice().reverse())), ICE) + '</clipPath>',
+          markup: '<g data-particle style="opacity:0;transform-box:view-box;transform-origin:' + px(focus) + '">' +
+            '<g clip-path="url(#' + uid + 'chip-' + i + ')"><use href="#' + uid + 'face"/>' +
+            shape(cut, 'none', outline + ' clip-path="url(#' + uid + 'ice)"') + '</g></g>',
+          frames: [[0, { opacity: 0, transform: transform(0, 0, 0), easing: 'step-end' }],
+            [SNAP, { opacity: 1, transform: transform(x * 0.22, y * 0.22, 0), easing: 'cubic-bezier(.15,.64,.35,1)' }],
+            [1900 + 9 * (i % 3), { opacity: 1, transform: transform(x, y, turn * 0.18), easing: 'ease-in' }],
+            [DUR, { opacity: 0, transform: transform(x * 1.28, y + 20 * scale, turn) }]]
+        };
+      });
+      return { traces: traces, shards: shards };
+    }
+
+    var ribbon = perimeter();
+    var growth = lite ? [] : grow(ribbon.edges);
+    var broken = lite ? { traces: [], shards: [] } : fracture(ribbon);
+    var traces = broken.traces, shards = broken.shards;
+
+    // ---- DOM: a viewport-sized box at the current scroll offset, clipped around the match plus its
+    // clearance so no paint enters it, and so a frame wider than the viewport never extends the document ----
+    var L = rect.left - GAP, T = rect.top - GAP, R = rect.right + GAP, B = rect.bottom + GAP;
+    var box = document.createElement('div');
+    box.className = 'oc-beacon oc-beacon-transient oc-frost';
+    box.setAttribute('aria-hidden', 'true');
+    box.style.cssText = 'position:absolute;left:' + window.scrollX + 'px;top:' + window.scrollY + 'px;width:' + vw +
+      'px;height:' + vh + 'px;overflow:hidden;pointer-events:none;z-index:2147483642;' +
+      'clip-path:polygon(evenodd,0 0,' + vw + 'px 0,' + vw + 'px ' + vh + 'px,0 ' + vh + 'px,0 0,' +
+      L + 'px ' + T + 'px,' + R + 'px ' + T + 'px,' + R + 'px ' + B + 'px,' + L + 'px ' + B + 'px,' + L + 'px ' + T + 'px);';
+    function markup(items) { return items.map(function (item) { return item.markup; }).join(''); }
+    box.innerHTML = '<svg aria-hidden="true" width="' + vw + '" height="' + vh + '" viewBox="0 0 ' + vw + ' ' + vh +
+      '" style="display:block">' +
+      '<defs>' +
+      '<clipPath id="' + uid + 'ice">' + shape(ribbon.frame, ICE, 'clip-rule="evenodd"') + '</clipPath>' +
+      '<g id="' + uid + 'face">' + ribbon.face + '</g>' +
+      (lite ? '' : '<mask id="' + uid + 'growth" maskUnits="userSpaceOnUse" x="0" y="0" width="' + vw +
+        '" height="' + vh + '">' + markup(growth) + '</mask>') +
+      shards.map(function (shard) { return shard.clip; }).join('') +
+      '</defs>' +
+      '<g data-frost-frame' + (lite ? '' : ' mask="url(#' + uid + 'growth)"') + '>' +
+      '<use href="#' + uid + 'face"/>' +
+      '<g clip-path="url(#' + uid + 'ice)">' + markup(traces) + '</g></g>' +
+      markup(shards) + '</svg>';
+
+    // Every Animation hangs off the box cancelBeacons() selects (rule 4); each cleans up on finish or cancel (rule 5).
+    var dur = getBeaconDuration(DUR);
+    var anims = [];
+    box.__waapiAnims = anims;
+    var gone = function () { box.remove(); };
+    // Every frame list ends at DUR (offset 1) so the held value never drifts back to the underlying style.
+    function play(el, frames) {
+      var an = el.animate(frames.map(function (f) {
+        return Object.assign({ offset: f[0] / DUR }, f[1]);
+      }), { duration: dur, fill: 'both' });
+      anims.push(an);
+      an.finished.then(gone).catch(gone);
+    }
+    function playAll(selector, tracks) {
+      box.querySelectorAll(selector).forEach(function (node, i) { play(node, tracks[i].frames); });
+    }
+    if (!lite) {
+      playAll('[data-frost-grow]', growth);
+      playAll('[data-frost-crack]', traces);
+      playAll('[data-particle]', shards);
+    }
+    var hold = lite ?
+      [[0, { opacity: 0, easing: 'ease-out' }], [350, { opacity: 1 }],
+        [1680, { opacity: 1, easing: 'ease-in' }], [DUR, { opacity: 0 }]] :
+      [[0, { opacity: 1, easing: 'step-end' }], [SNAP, { opacity: 0 }], [DUR, { opacity: 0 }]];
+    play(box.querySelector('[data-frost-frame]'), hold);
+    mountOverlay(box);
+  }
+
+  // Cocoa Steam (oculist-3eed.7), Winter pack. A mug of cocoa slides in beside the match and
+  // staggered, translucent wisps of steam rise from it, curl, widen and soften. NOT a travel effect
+  // (the mug stays put), so the rule 9 start-point cascade does not apply.
+  // Placement: the mug stands beside the match with its base at the match's bottom edge and an 8px
+  // gap, on the roomier side (mirrored when that is the right); when neither side has room it uses
+  // the clear gutter above, or below when the match is within 31px of the viewport top. The figure
+  // shrinks to the room on its side. Room is a viewport question, decided from the pre-scroll rect.
+  // A box-wide cutout over the match plus its 8px gap keeps all paint out of the glyph box.
+  // Wide match: the plume keeps the mug's natural scale; only the upper wisps drift toward the
+  // match, and they clear the match's top corner before their fuller edge crosses it.
+  // Lite drops: the mug slide, the five outer fragments and the fuller drift (seven slower, narrower
+  // wisps). It keeps the whole-box fade in and out. No filters anywhere (rule 6).
+  function animateCocoa(rect) {
+    if (!rect || rect.width === 0 || rect.height === 0) return;
+
+    var lite = !!settings.performanceMode;
+    var DUR = 2800, GAP = 8, INSET = 3;
+    var HEIGHT = 62, LEFT = 31, RIGHT = 51;
+    var FULL_WISPS = 13, FULL_FRAGMENTS = 5, LITE_WISPS = 7;
+    var INK = '#2B3A4A';
+    var outline = 'stroke="' + INK + '" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"';
+    var CURLS = [
+      [
+        'M-8 19 C-15 13-14 7-8 2 C-3-2 5-2 6-8 C7-13 0-15-5-13 C-11-11-15-14-15-19 C-11-15-7-20 1-20 C12-20 18-12 15-5 C13 3 6 5-1 8 C-6 10-8 14-8 19Z',
+        'M-8 12 C-11 2 4 0 8-6 C11-12 6-16-1-16 C8-20 15-11 10-4 C6 3-3 3-8 12Z'
+      ],
+      [
+        'M6 18 C11 10 4 8-5 4 C-16 0-19-9-10-16 C-4-21 5-18 13-21 C11-13 3-13-2-9 C-9-4 1-1 7 1 C18 6 13 16 6 18Z',
+        'M7 11 C5 3-7 6-12-3 C-16-9-8-16 0-16 C-7-12-9-7-5-4 C1 1 10 1 7 11Z'
+      ],
+      [
+        'M-2 17 C-11 14-13 8-10 3 C-8-1 0-2-2-9 C-5-17 2-23 12-18 C18-16 18-9 23-8 C13-6 12-12 7-12 C3-11 9-3 4 3 C0 8-7 10-2 17Z',
+        'M-4 12 C-9 7-3 3 0 0 C5-5-3-12 4-15 C9-17 13-14 14-11 C9-13 5-14 4-9 C4-5 9-2 4 2 C1 6-3 5-4 12Z'
+      ]
+    ];
+
+    function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
+    function translate(x, y) { return 'translate(' + x + 'px,' + y + 'px)'; }
+
+    function mug() {
+      return '<path d="M23-46 C54-56 58-17 23-16 L23-25 C44-22 47-45 26-37Z" fill="#3D7A5A" ' + outline + '/>' +
+        '<path d="M34-42 C45-45 51-36 47-28 C50-38 40-43 34-40Z" fill="#52977A"/>' +
+        '<path d="M-30-49 C-29-18-27-2 0-1 C27-1 30-17 30-49Z" fill="#3D7A5A" ' + outline + '/>' +
+        '<path d="M-7-3 Q20-11 29-42 C28-17 24-1 0-2Z" fill="#2C5B43"/>' +
+        '<path d="M-26-40 Q-24-21-20-17 Q-9-21-5-37Z" fill="#52977A"/>' +
+        '<ellipse cy="-49" rx="30" ry="12" fill="#52977A" ' + outline + '/>' +
+        '<ellipse cy="-49" rx="25.8" ry="8.2" fill="#6B4A2B" ' + outline + '/>' +
+        '<path d="M-23-49 Q-8-57 15-53 Q2-54-13-49 Q-17-47-21-47Z" fill="#895D38"/>' +
+        '<g fill="#EEF2F6" ' + outline + '>' +
+        '<path d="M-17-49 C-16-54-9-55-7-51 L-6-45 C-9-43-15-43-17-45Z"/>' +
+        '<path d="M-5-54 C-5-59 5-59 7-55 L7-49 C4-47-3-48-5-50Z"/>' +
+        '<path d="M9-47 C10-53 20-54 22-48 L21-44 C17-42 11-43 9-44Z"/>' +
+        '</g>' +
+        '<path d="M-26-45 Q-10-35 17-42 Q10-38 0-38 Q-17-38-26-45Z" fill="#95C8A4"/>' +
+        '<path d="M-24-34 Q-22-17-16-13 Q-17-22-19-30Z" fill="#88BA98" opacity=".73"/>';
+    }
+
+    // Beside the match, else the clear gutter above, else below (below first within 31px of the top).
+    function placement(r, width, height, size) {
+      var sideSize = [r.left, width - r.right].map(function (room) { return (room - GAP - INSET) * HEIGHT / (LEFT + RIGHT); });
+      var across = (width - 2 * INSET) * HEIGHT / (LEFT + RIGHT);
+      var fits = {
+        side: Math.min(Math.max(sideSize[0], sideSize[1]), (height - 2 * INSET) / 1.65),
+        above: Math.min(across, (r.top - GAP - INSET) / 1.55),
+        below: Math.min(across, (height - r.bottom - GAP - INSET) / 1.65)
+      };
+      var lanes = r.top >= 31 ? ['side', 'above', 'below'] : ['below', 'side', 'above'];
+      var kind = lanes.filter(function (lane) { return fits[lane] >= size; })[0] ||
+        lanes.reduce(function (best, lane) { return fits[lane] > fits[best] ? lane : best; });
+      size = Math.min(size, fits[kind]);
+      if (size < 16) return null;
+      var side = kind === 'side', below = kind === 'below';
+      var mirror = side ? sideSize[0] < size : r.left + r.right > width;
+      var near = mirror ? width - r.right : r.left;
+      var scale = size / HEIGHT;
+      var x = side ? near - GAP - RIGHT * scale :
+        clamp(near + 0.35 * size, INSET + LEFT * scale, width - INSET - RIGHT * scale);
+      var base = side ? clamp(r.bottom, 1.65 * size + INSET, height - INSET) :
+        below ? r.bottom + GAP + 1.65 * size : r.top - GAP;
+      return { x: x, base: base, scale: scale, size: size, side: side, below: below, mirror: mirror, near: near, kind: kind };
+    }
+
+    function wispMarkup(i, fragment, mist, sheen) {
+      if (fragment) {
+        return '<g data-particle style="transform-origin:0 0">' +
+          '<path fill="' + mist + '" d="M-9 3 C-10-2-3-6 2-5 C5-5 7-2 11-4 C9 2 3 0-2 3 C-5 5-7 5-9 3Z"/></g>';
+      }
+      var curl = CURLS[i % CURLS.length];
+      return '<g data-particle style="transform-origin:0 0">' +
+        '<path fill="' + mist + '" d="' + curl[0] + '"/>' +
+        '<path fill="' + sheen + '" d="' + curl[1] + '"/></g>';
+    }
+
+    // Keyframes for one wisp: [ms, props] pairs on the DUR timeline.
+    function steamFrames(i, p, r, width, fragment) {
+      var x = p.x, base = p.base, scale = p.scale, size = p.size, side = p.side, below = p.below, near = p.near;
+      var ceiling = below ? r.bottom + GAP : INSET;
+      var spread = Math.min((lite ? 1.08 : 1.68) * size, 88);
+      var variation = (i % 5 - 2) * (lite ? 2.2 : 3.7);
+      var source = x + 9 * scale;
+      var surface = base - 52 * scale;
+      var lift = Math.min(size * (lite ? 1.58 : 2.05), surface - ceiling - 15 * scale);
+      var start = fragment ? 830 + (i - FULL_WISPS) * 184 : 56 + i * (lite ? 232 : 122);
+      var life = fragment ? 635 : (lite ? 1130 : 1120) + (i % 3) * 58;
+      var direction = i % 2 ? 1 : -1;
+      function pose(rise, drift, curl, sway, widen, elongate, blur, opacity) {
+        // Worst-case half extents of the scaled, rotated shape (a curl reaches 23 from its origin, a fragment 11).
+        var angle = curl * Math.PI / 180, sin = Math.abs(Math.sin(angle)), cos = Math.cos(angle);
+        var ext = (fragment ? 11 : 23) * scale;
+        var reachX = ext * (widen * cos + elongate * sin), reachY = ext * (widen * sin + elongate * cos);
+        var y = surface - lift * rise;
+        if (below) y = Math.max(y, ceiling + reachY);
+        var desired = source + spread * drift + (variation * (1 + rise) + sway * direction) * scale;
+        // A wisp clears the upper corner (its whole box above the cutout) before its fuller edge crosses the match.
+        var cross = clamp((r.top - GAP - y - reachY) / (14 * scale), 0, 1);
+        var sideLimit = near - GAP - reachX;
+        var bounded = side ? Math.min(desired, sideLimit + Math.max(0, desired - sideLimit) * cross) : desired;
+        var left = Math.max(reachX + INSET, Math.min(bounded, width - INSET - reachX));
+        return {
+          opacity: opacity,
+          transform: translate(left, y) + ' rotate(' + curl * direction + 'deg) scale(' + scale * widen + ', ' + scale * elongate + ')'
+        };
+      }
+
+      var begun = fragment ? pose(0.68, 0.48, 12, 3, 0.6, 0.72, 1, 0) : pose(0, 0, 17, 1, 0.36, 0.48, 0.15, 0);
+      var rise = fragment ?
+        [[0.25, pose(0.75, 0.65, 10, 6, 1.08, 0.86, 1.35, 0.42)],
+          [1, pose(1.06, 1.08, 5, -3, 1.65, 1.03, 2.8, 0)]] :
+        [[0.18, pose(0.14, 0.01, 10, -5, 0.71, 0.85, 0.28, 0.84)],
+          [0.43, pose(0.39, 0.17, 12, 8, 1.04, 1.12, 0.63, 0.94)],
+          [0.7, pose(0.68, 0.49, 20, -6, 1.44, 0.95, 1.35, 0.73)],
+          [0.87, pose(0.88, 0.72, 11, 4, 1.64, 0.79, 1.8, 0.33)],
+          [1, pose(1, 1, 5, 0, 1.93, 0.72, 3.1, 0)]];
+      return [[0, begun], [start, begun]].concat(rise.map(function (k) { return [start + k[0] * life, k[1]]; }));
+    }
+
+    // ---- Geometry (viewport space, pre-scroll; the overlay itself is placed in document space) ----
+    var docEl = document.documentElement;
+    var vw = docEl.clientWidth || window.innerWidth, vh = docEl.clientHeight || window.innerHeight;
+    var firstLine;
+    try {
+      var rg = searchRanges[activeIndex];
+      firstLine = rg && rg.getClientRects()[0];
+    } catch (e) {}
+    // A wrapped match keeps the mug at one line's scale; Beacon Size then scales the whole figure.
+    var line = Math.min(rect.height, (firstLine && firstLine.height) || rect.height);
+    var p = placement(rect, vw, vh, Math.max(16, clamp(1.6 * line, 22, 72) * getBeaconScale()));
+    if (!p) return;
+
+    var dark = relativeLuminance(getPageBackgroundRgb()) < 0.18;
+    var mist = dark ? '#ADC5D4' : '#6D8DA8';
+    var sheen = dark ? '#F4F8F8' : '#CDDFE4';
+    var count = lite ? LITE_WISPS : FULL_WISPS + FULL_FRAGMENTS;
+    var wisps = '';
+    for (var n = 0; n < count; n++) wisps += wispMarkup(n, n >= FULL_WISPS, mist, sheen);
+
+    // ---- DOM: a viewport-sized box at the current scroll offset, with a cutout over the match plus
+    // its gap, so nothing paints in the glyph box and the box never extends the document ----
+    var L = rect.left - GAP, T = rect.top - GAP, R = rect.right + GAP, B = rect.bottom + GAP;
+    var box = document.createElement('div');
+    box.className = 'oc-beacon oc-beacon-transient oc-cocoa';
+    box.setAttribute('data-cocoa', p.kind);
+    box.setAttribute('aria-hidden', 'true');
+    box.style.cssText = 'position:absolute;left:' + window.scrollX + 'px;top:' + window.scrollY + 'px;width:' + vw +
+      'px;height:' + vh + 'px;overflow:hidden;pointer-events:none;z-index:2147483642;' +
+      'clip-path:polygon(evenodd,0 0,' + vw + 'px 0,' + vw + 'px ' + vh + 'px,0 ' + vh + 'px,0 0,' +
+      L + 'px ' + T + 'px,' + R + 'px ' + T + 'px,' + R + 'px ' + B + 'px,' + L + 'px ' + B + 'px,' + L + 'px ' + T + 'px);';
+    box.innerHTML = '<svg aria-hidden="true" width="' + vw + '" height="' + vh + '" viewBox="0 0 ' + vw + ' ' + vh +
+      '" style="display:block">' +
+      '<g' + (p.mirror ? ' transform="translate(' + vw + ' 0) scale(-1 1)"' : '') + '>' +
+      '<g class="cocoa-mug"><g transform="translate(' + p.x + ' ' + p.base + ') scale(' + p.scale + ')">' + mug() + '</g></g>' +
+      '<g class="cocoa-steam">' + wisps + '</g></g></svg>';
+
+    // Every Animation hangs off the box cancelBeacons() selects (rule 4); each cleans up on finish or cancel (rule 5).
+    var dur = getBeaconDuration(DUR);
+    var anims = [];
+    box.__waapiAnims = anims;
+    var gone = function () { box.remove(); };
+    // Every frame list ends at DUR (offset 1) so the held value never drifts back to the underlying style.
+    function play(el, frames) {
+      var last = frames[frames.length - 1];
+      if (last[0] < DUR) frames = frames.concat([[DUR, last[1]]]);
+      var an = el.animate(frames.map(function (f) {
+        return Object.assign({ offset: f[0] / DUR }, f[1]);
+      }), { duration: dur, fill: 'both' });
+      anims.push(an);
+      an.finished.then(gone).catch(gone);
+    }
+
+    play(box, [[0, { opacity: 0 }], [lite ? 220 : 115, { opacity: 1 }],
+      [lite ? 2190 : 2420, { opacity: 1 }], [DUR, { opacity: 0 }]]);
+    if (!lite) {
+      var slide = clamp(p.x - LEFT * p.scale - INSET, 0, 19);
+      play(box.querySelector('.cocoa-mug'), [
+        [0, { transform: translate(-slide, 0), easing: 'cubic-bezier(.15,.7,.25,1)' }],
+        [320, { transform: translate(0, 0) }]
+      ]);
+    }
+    box.querySelectorAll('[data-particle]').forEach(function (wisp, i) {
+      play(wisp, steamFrames(i, p, rect, vw, i >= FULL_WISPS));
+    });
     mountOverlay(box);
   }
 

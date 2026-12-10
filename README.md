@@ -38,9 +38,10 @@ Oculist features a comprehensive suite of vision-specific enhancements to suppor
 ## Effect Packs (since v1.8.0)
 
 Oculist ships with twelve core effects plus effect packs, switched on and off individually from
-the popup's Load effect packs button or the settings panel. Two packs ship, Halloween
-(sixteen effects) and Adventure. Both come preloaded, free, and on by default, for new
-installs and existing users alike. Turn a pack off from the settings panel if you'd rather stick to the core effects; you can turn it back on the same way.
+the popup's Load effect packs button or the settings panel. Three packs ship, Halloween,
+Adventure and Winter. They come preloaded and free. Halloween and Adventure
+are on by default for new installs and existing users alike, and Winter is on for new installs
+and for anyone with Halloween or Adventure on. Turn a pack off from the settings panel if you'd rather stick to the core effects; you can turn it back on the same way.
 
 ## Reliability & Performance Features (since v1.5.0)
 
