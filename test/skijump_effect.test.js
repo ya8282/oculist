@@ -519,6 +519,7 @@ describe('Ski Jump: a skier launches beside the match, arcs over it and lands on
       assert.ok(m.vh - m.bottom < 61, `sanity check: no room below (${m.vh - m.bottom})`);
       await seek(2000);
       g = await geom();
+      assert.strictEqual(g.variant, 'jump', 'bottom edge: room above, so the full jump');
       assert.ok(g.box.height === g.vh && g.box.top === 0, 'the box stays the viewport: nothing grows the document');
       await cancelAndWaitClean();
 
@@ -675,7 +676,7 @@ describe('Ski Jump: a skier launches beside the match, arcs over it and lands on
     }
   });
 
-  test('Lite at Beacon Size XL: the landing frames (560 to 640ms) leave the match rect pixel-identical, with the match clear of the ski tail and the page scrolled', async () => {
+  test('Lite at Beacon Size XL: the landing frames (560 to 640ms) leave the match rect pixel-identical, with the match clear of the ski tail', async () => {
     let decodePage;
     try {
       decodePage = await ctx.newPage();

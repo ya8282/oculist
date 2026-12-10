@@ -43,6 +43,7 @@ ${[600, 700, 800, 1000, 1100, 1200].map((y, i) => `<span class="at multi" style=
 <div style="height:3000px"></div>`;
 
 assert.ok(WINTER.length >= 3, `registry parse found only ${JSON.stringify(WINTER)}`);
+assert.strictEqual(WINTER.length, (CONTENT.match(/pack: 'winter'/g) || []).length, 'a winter registry entry is not in the one-line form the QA parse expects');
 
 describe(`Winter cross-effect QA (${WINTER.join(', ')})`, () => {
   let server, ctx, page, client, isolatedContextId, origin, extId;
