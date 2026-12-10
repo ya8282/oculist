@@ -872,6 +872,7 @@
     effectMummyUnwrap: 'Mummy Unwrap',
     effectSnowman: 'Snowman Build',
     effectPenguin: 'Penguin Slide',
+    effectSkiJump: 'Ski Jump',
 
     // Saved-list popover (oculist-l6m.9)
     listsBtnTitle: 'Saved Lists',
@@ -1006,7 +1007,8 @@
     cursedrune: { label: i18n.effectCursedRune, run: animateCursedRune, pack: 'halloween' },
     mummyunwrap: { label: i18n.effectMummyUnwrap, run: animateMummyUnwrap, pack: 'halloween' },
     snowman: { label: i18n.effectSnowman, run: animateSnowman, pack: 'winter' },
-    penguin: { label: i18n.effectPenguin, run: animatePenguin, pack: 'winter' }
+    penguin: { label: i18n.effectPenguin, run: animatePenguin, pack: 'winter' },
+    skijump: { label: i18n.effectSkiJump, run: animateSkiJump, pack: 'winter' }
   };
 
   // oculist-tdj: the SINGLE place pack state (settings.enabledPacks) is read. Returns
@@ -12236,6 +12238,291 @@
     }
 
     mountOverlay(fx);
+  }
+
+  // Ski Jump (oculist-3eed.12), Winter pack. A skier launches off a snow ramp beside the match,
+  // arcs over it, lands on the far side, and stands with a ski trail and powder behind. A TRAVEL
+  // effect: the launch side follows the start-point cascade (cursor, else find bar centre, else
+  // viewport centre).
+  // Placement: launch on the cursor's side; shorten the runway in tight lanes, then shrink the
+  // figure (down to 24px) or hop low below the match (above it when there is no room below),
+  // clipped at the viewport edge rather than suppressed.
+  // Wide match: the arc spans the entire rect, keeping line-height scale and clearance.
+  // Lite drops: the ramp and approach, the first half of the jump, and six powder chunks.
+  function animateSkiJump(rect) {
+    if (!rect || rect.width === 0 || rect.height === 0) return;
+
+    var lite = !!settings.performanceMode;
+    var DUR = 2400;
+    var INK = '#2B3A4A', SNOW = '#D6ECFA', LIGHT = '#F2F9FE', SHADE = '#A9CBE3';
+    var COAT = '#2F8F9D', COAT_SHADE = '#23707B', SKIS = '#4F6D9A';
+    function clamp(n, min, max) { return Math.min(max, Math.max(min, n)); }
+    function lerp(a, b, t) { return a + (b - a) * t; }
+    function px(n) { return n.toFixed(3) + 'px'; }
+    function translate(x, y) { return 'translate(' + px(x) + ', ' + px(y) + ')'; }
+    function stroke(color, width) { return 'stroke="' + color + '" stroke-width="' + width + '"'; }
+    function path(d, fill, attributes) { return '<path d="' + d + '" fill="' + fill + '" ' + (attributes || '') + '/>'; }
+    function part(name, content) { return '<g data-ski-part="' + name + '">' + content + '</g>'; }
+
+    var ski = path('M-55-3Q-57 0-48 0H42Q52 0 57-7Q59-13 55-11L45-5H-51Z', SKIS) +
+      path('M-48-2H43q7 0 11-5', 'none', stroke('#9AB5D3', 2));
+    var boot = path('M-7-18 6-18 9-10q13 2 13 7H-10q-2-3 3-15Z', '#354D65') +
+      path('M-4-12h10m-9 4h12', 'none', stroke('#7692B4', 2));
+    var pole = path('M-1 0-56 12m-2-5 3 11M-5 .8l-6 1.2', 'none', stroke(INK, 5)) +
+      path('M-11 2-54 11m-3-4 3 10', 'none', stroke('#8A99A8', 2.5));
+    var torso = path('M3-9Q-5-16-13-10Q-22-5-17 3Q-26 14-20 29q5 8 18 8 17 0 19-11l1-23Q16-7 3-9Z', COAT) +
+      path('M-20 17Q-9 25 13 17l3 11q-3 7-17 8-12 1-18-7Z', COAT_SHADE, 'stroke="none"') +
+      path('M-15 10Q-12 1-2-2', 'none', stroke('#84C8CF', 4));
+    var helmet = path('M0-13Q11-15 17-9q6 7 2 17-4 9-13 10-9 0-13-7-4-15 7-24Z', '#D8A47F') +
+      path('M-11 3Q-20-4-16-15q4-12 16-13 13-2 21 6 6 6 5 16L6-9 2 14l-10-2Z', '#D9A441') +
+      path('M-16-6 6-9 2 14l-10-2-3-9Z', INK, 'stroke="none"') +
+      path('M-11-19q8-6 17-5', 'none', stroke('#F4D18A', 3.3)) +
+      path('M6-12q9-3 20 2L24 2q-3 9-12 6L7 5Q3-2 6-12Z', '#1E2533') +
+      path('m17-8 6 1-2 8-6 2Z', '#BFE3F2', 'stroke="none"');
+    function upperLeg(color) { return path('M-10 0Q-5-8 7-5L12 24q0 10-11 11-12 1-12-12Z', color); }
+    function lowerLeg(color) { return path('M-10 1Q-9-4 0-4q9 0 10 6l-2 30H-8Z', color); }
+    function upperArm(color) { return path('M-9 0q0-7 9-7 8 0 10 8l-2 18q-1 7-9 6-9 0-9-7Z', color); }
+    function lowerArm(color) { return path('M-8-2Q0-7 8-2l-1 21q-6 5-14 0Z', color); }
+    var mitt = path('M-7-4q5-4 11 0L9 1Q14 6 9 9 4 12-6 8-11 7-7-4Z', '#354D65');
+    var skier = '<g stroke="' + INK + '" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round">' +
+      part('back-pole', pole) + part('pole', pole) +
+      '<g transform="translate(7 -9)">' + ski + boot + '</g>' +
+      part('back-thigh', upperLeg('#3E5366')) + part('back-shin', lowerLeg('#3E5366')) +
+      part('thigh', upperLeg('#2F4355')) + part('shin', lowerLeg('#354A5C')) +
+      ski + boot +
+      part('back-upper-arm', upperArm(COAT_SHADE)) + part('back-lower-arm', lowerArm(COAT_SHADE)) + part('back-mitt', mitt) +
+      part('torso', torso) + part('helmet', helmet) +
+      part('upper-arm', upperArm(COAT)) + part('lower-arm', lowerArm(COAT)) + part('mitt', mitt) +
+      '</g>';
+
+    var glide = { hip: [-17, -41], knee: [8, -32], shoulder: [-3, -62], elbow: [-12, -51], hand: [-17, -37], head: [12, -63], pole: -9 };
+    var extend = { hip: [-9, -60], knee: [1, -38], shoulder: [2, -88], elbow: [-13, -72], hand: [-20, -60], head: [18, -81], pole: -14 };
+    var tuck = { hip: [-22, -37], knee: [8, -39], shoulder: [-6, -53], elbow: [-13, -43], hand: [-14, -31], head: [12, -57], pole: -9 };
+    var absorb = { hip: [-18, -36], knee: [13, -30], shoulder: [-1, -56], elbow: [16, -46], hand: [39, -45], head: [18, -61], pole: 6 };
+    var stand = { hip: [-11, -47], knee: [9, -30], shoulder: [0, -73], elbow: [13, -53], hand: [34, -51], head: [18, -74], pole: 6 };
+    var powderFan = [[17, -12, 0], [31, -22, 44], [11, -27, 17], [42, -8, 32], [36, -15, 26],
+      [22, -19, 62], [26, -7, 0], [46, -13, 33], [7, -17, 54], [32, -4, 27]];
+    function limb(from, to, length) {
+      var dx = to[0] - from[0], dy = to[1] - from[1];
+      return translate(from[0], from[1]) + ' rotate(' + (Math.atan2(-dx, dy) * 180 / Math.PI) + 'deg) scaleY(' + (Math.hypot(dx, dy) / length) + ')';
+    }
+    function shift(p) { return [p[0] + 6, p[1] - 5]; }
+
+    // ---- Geometry (viewport space, pre-scroll; the overlay itself is placed in document space) ----
+    var root = document.documentElement;
+    var vw = root.clientWidth || window.innerWidth, vh = root.clientHeight || window.innerHeight;
+    var firstLine;
+    try {
+      var rg = searchRanges[activeIndex];
+      firstLine = rg && rg.getClientRects()[0];
+    } catch (e) {}
+    var line = Math.min(rect.height, (firstLine && firstLine.height) || rect.height);
+    var clearance = 6;
+
+    var startX;
+    if (lastMouseX !== null && lastMouseY !== null) {
+      startX = lastMouseX;
+    } else if (wrap) {
+      var wrapRect = wrap.getBoundingClientRect();
+      startX = wrapRect.left + wrapRect.width / 2;
+    } else {
+      startX = vw / 2;
+    }
+
+    var rightEdge = vw;
+    var launchGap = 1.2 * line;
+    var launchRoom = launchGap + (lite ? 0 : 24);
+    var preferred = startX <= rect.left + rect.width / 2 ? 1 : -1;
+    var leftRoom = rect.left, rightRoom = rightEdge - rect.right;
+    var entryRoom = preferred > 0 ? leftRoom : rightRoom;
+    var exitRoom = preferred > 0 ? rightRoom : leftRoom;
+    // Mirror only when the other side can take the ramp and the old entry can accept a landing.
+    var side = entryRoom < launchRoom && exitRoom >= launchRoom &&
+      entryRoom >= clearance + 24 * 0.55 + 2 ? -preferred : preferred;
+    var near = side > 0 ? rect.left : rect.right;
+    var far = side > 0 ? rect.right : rect.left;
+    var nearRoom = side > 0 ? leftRoom : rightRoom;
+    var farRoom = side > 0 ? rightRoom : leftRoom;
+    function parabola(u) { return 4 * u * (1 - u); }
+    function jumpGeometry(h) {
+      // The landing gap grows with the figure: at large Beacon Sizes the ski tail (0.67h) outreaches 1.5 lines.
+      var landGap = Math.min(Math.max(1.5 * line, h * 0.67 + clearance), Math.max(clearance, farRoom - h * 0.55 - 2));
+      var span = rect.width + launchGap + landGap;
+      var edgeFactor = Math.min(parabola(launchGap / span), parabola(1 - landGap / span));
+      return { landGap: landGap, span: span, rise: (rect.height + clearance + h + 1) / edgeFactor };
+    }
+    function headroomFor(h) { return rect.bottom - 3 - h; }
+    function fits(h, rise) {
+      return rise <= headroomFor(h) && nearRoom >= launchRoom && farRoom >= clearance + h * 0.55 + 2;
+    }
+    // Beacon Size scales the figure; when it does not fit, shrink in steps down to 24px, then hop low.
+    var height = Math.max(24, clamp(1.8 * line, 24, 80) * getBeaconScale());
+    var geometry = jumpGeometry(height);
+    while (!fits(height, geometry.rise) && height > 24) {
+      height = Math.max(24, height * 0.8);
+      geometry = jumpGeometry(height);
+    }
+    var landGap = geometry.landGap, span = geometry.span;
+    var lowHop = !fits(height, geometry.rise);
+    var scale = height / 110;
+    var launch = near - side * launchGap;
+    var land = far + side * landGap;
+    var ground = rect.bottom;
+    var rise = geometry.rise;
+    var cutout = false;
+    if (lowHop) {
+      rise = height * 0.33;
+      // The top of the tuck skims the match; the ski contact line sits below the silhouette.
+      var below = rect.bottom + 4 + height + rise;
+      ground = below <= vh - 4 ? below : rect.top - 8;
+      var edge = height * 0.62 + 2;
+      launch = clamp(launch, edge, Math.max(edge, rightEdge - edge));
+      land = clamp(land, edge, Math.max(edge, rightEdge - edge));
+    } else {
+      // Check the ski tips before and after the centre crosses the match.
+      var nearSki = (launchGap - (lite ? 0 : 0.55) * height) / span;
+      var farSki = (landGap - 0.67 * height) / span;
+      var skiFactor = Math.max(0, Math.min(parabola(nearSki), parabola(farSki)));
+      var guardRise = (rect.height + height * 0.17 + 2) / skiFactor;
+      rise = Math.min(headroomFor(height), rise + Math.min(height * 0.7, Math.max(0, guardRise - rise)));
+      cutout = rise + 0.01 < guardRise;
+    }
+
+    var rampWidth = Math.max(24, Math.min(3.8 * line, 155, nearRoom - launchGap - 3));
+    var depth = Math.max(0, Math.min(height * 0.56, rampWidth * 0.41, vh - rect.bottom - 10));
+    function rampTop(u) { return depth * (0.72 + 0.69 * u - 1.41 * u * u); }
+    function angle(u) { return Math.atan(depth * (0.69 - 2.82 * u) / rampWidth) * 180 / Math.PI; }
+    var outRoom = Math.max(0, side > 0 ? rightEdge - land : land);
+    var slide = Math.min(height * 1.15, Math.max(0, outRoom - height * 0.48));
+    var approach = launch - side * Math.min(height * 0.8, Math.max(0, nearRoom - launchGap));
+    var poses = [], movement = [], i;
+    function move(ms, x, y, tilt) {
+      movement.push([ms, { transform: translate(x, y) + ' rotate(' + (side * tilt) + 'deg)' }]);
+    }
+    if (!lite && !lowHop) {
+      for (i = 0; i <= 14; i++) {
+        var ru = 0.07 + 0.93 * Math.pow(i / 14, 1.4);
+        move(i * 50, launch + side * rampWidth * (ru - 1), ground + rampTop(ru), angle(ru));
+      }
+      poses.push([0, glide], [525, glide], [700, extend]);
+    } else if (!lite) {
+      move(0, approach, ground, 0);
+      move(700, launch, ground, 0);
+      poses.push([0, glide], [655, glide], [700, glide]);
+    }
+    var arcStart = lite ? 0 : 700;
+    var touch = lite ? 620 : 1500;
+    var arcSteps = 40;
+    for (i = lite ? 0 : 1; i <= arcSteps; i++) {
+      var progress = i / arcSteps;
+      var u = lite ? (1 + progress) / 2 : progress;
+      var tilt = -15 * (u < 0.5 ? lerp(lowHop ? 0 : -angle(1) / 15, 1, 2 * u) : Math.min(1, (1 - u) * 4));
+      move(lerp(arcStart, touch, progress), lerp(launch, land, u), ground - rise * parabola(u), tilt);
+    }
+    poses.push([lite ? 0 : 850, tuck], [touch - (lite ? 145 : 110), tuck], [touch + 78, absorb], [touch + 210, stand], [DUR, stand]);
+    var settle = lite ? 890 : 1700;
+    move(settle, land + side * slide * 0.43, ground, 0);
+    move(DUR, land + side * slide, ground, 0);
+
+    // ---- DOM: a viewport-sized box placed at the current scroll offset, so it never extends the document ----
+    var dur = getBeaconDuration(DUR);
+    var box = document.createElement('div');
+    box.className = 'oc-beacon oc-beacon-transient oc-skijump';
+    box.setAttribute('aria-hidden', 'true');
+    box.setAttribute('data-ski-variant', lowHop ? 'low-hop' : 'jump');
+    box.setAttribute('data-ski-side', String(side));
+    box.style.cssText = 'position:absolute;left:' + window.scrollX + 'px;top:' + window.scrollY + 'px;width:' + vw +
+      'px;height:' + vh + 'px;overflow:hidden;pointer-events:none;z-index:2147483642';
+    if (cutout) {
+      // A ski can reach the match before the jump climbs clear on especially wide or shallow approaches.
+      var cl = rect.left - 1, ct = rect.top - 1, cr = rect.right + 1, cb = rect.bottom + 1;
+      box.style.clipPath = 'polygon(evenodd,0 0,' + vw + 'px 0,' + vw + 'px ' + vh + 'px,0 ' + vh + 'px,0 0,' +
+        cl + 'px ' + ct + 'px,' + cr + 'px ' + ct + 'px,' + cr + 'px ' + cb + 'px,' + cl + 'px ' + cb + 'px,' + cl + 'px ' + ct + 'px)';
+    }
+    var ramp = lowHop || lite ? '' : '<g data-ski-ramp transform="translate(' + launch + ' ' + ground + ') scale(' + side + ' 1)">' +
+      path('M' + (-rampWidth) + ' ' + rampTop(0) + 'Q' + (-rampWidth / 2) + ' ' + (depth * 1.065) + ' 0 0Q-3 ' + (depth * 0.57) + '-13 ' + (depth + 8) + 'H' + (-rampWidth) + 'Z', SNOW, stroke(INK, 1.6)) +
+      path('M' + (-rampWidth + 2) + ' ' + (depth + 6) + 'Q' + (-rampWidth * 0.35) + ' ' + (depth + 5) + '-3 4L-14 ' + (depth + 7) + 'H' + (-rampWidth + 2) + 'Z', SHADE) +
+      path('M' + (-rampWidth + 2) + ' ' + (rampTop(0) + 2) + 'Q' + (-rampWidth / 2) + ' ' + (depth * 1.065 + 3) + '-4 2', 'none', stroke(LIGHT, 1.8)) +
+      '</g>';
+    var guideStart = clamp(approach - side * 6, 2, rightEdge - 2);
+    var guideEnd = clamp(launch + side * 3, 2, rightEdge - 2);
+    var guide = lowHop && !lite ? '<g data-ski-approach-track>' +
+      path('M' + guideStart + ' ' + ground + 'H' + guideEnd, 'none', stroke(INK, 3)) +
+      path('M' + guideStart + ' ' + ground + 'H' + guideEnd, 'none', stroke(SNOW, 1.5)) + '</g>' : '';
+    var trailLength = Math.max(2, Math.min(height * 0.4, lowHop ? Infinity : landGap - clearance));
+    var tracks = [0, 9 * scale].map(function (offset) {
+      var d = 'M' + (land - side * trailLength) + ' ' + (ground - offset) + 'H' + (land + side * slide);
+      return '<g data-ski-track>' + path(d, 'none', stroke(INK, 2.3)) + path(d, 'none', stroke(SHADE, 1.1)) + '</g>';
+    }).join('');
+    var powder = powderFan.slice(0, lite ? 4 : 10).map(function (_, n) {
+      var size = clamp(height * (n === 0 ? 0.23 : n % 3 === 1 ? 0.16 : 0.12), 4, 16);
+      var outer = path('M1 10Q1 7 4 7Q.5 5 3 3Q6 1 9 5Q7 1 11 2Q14 2 19 10Z', SNOW,
+        stroke(INK, 1.5) + ' vector-effect="non-scaling-stroke"');
+      var shading = path('M4 9q4-4 8-1 1-2 5 1Z', SHADE) + path('M4 5q3-2 5 1', 'none', stroke(LIGHT, 1.7));
+      return '<g data-particle opacity="0"><g transform="scale(' + (size / 19) + ')">' + outer + shading + '</g></g>';
+    }).join('');
+    box.innerHTML = '<svg width="' + vw + '" height="' + vh + '" style="display:block;overflow:visible" stroke-linecap="round" stroke-linejoin="round">' +
+      ramp + guide + tracks + '<g data-ski-powder>' + powder + '</g><g data-ski-actor><g transform="scale(' + (side * scale) + ' ' + scale + ')">' + skier + '</g></g></svg>';
+
+    // Every Animation hangs off the box cancelBeacons() selects (rule 4); each cleans up on finish or cancel (rule 5).
+    // Keyframe lists end at offset 1 so the held value never drifts back to the underlying style.
+    var anims = [];
+    box.__waapiAnims = anims;
+    var gone = function () { box.remove(); };
+    function play(el, frames) {
+      var a = el.animate(frames.map(function (f) {
+        return Object.assign({ offset: f[0] / DUR }, f[1]);
+      }), { duration: dur, fill: 'both' });
+      anims.push(a);
+      a.finished.then(gone).catch(gone);
+    }
+
+    var actor = box.querySelector('[data-ski-actor]');
+    play(actor, movement);
+    var forms = poses.map(function (pr) {
+      var p = pr[1];
+      return [pr[0], {
+        torso: limb(p.shoulder, p.hip, 29),
+        helmet: translate(p.head[0], p.head[1]),
+        'back-thigh': limb(shift(p.hip), shift(p.knee), 31),
+        'back-shin': limb(shift(p.knee), [6, -22], 28),
+        thigh: limb(p.hip, p.knee, 31),
+        shin: limb(p.knee, [0, -15], 28),
+        'back-upper-arm': limb(shift(p.shoulder), shift(p.elbow), 20),
+        'back-lower-arm': limb(shift(p.elbow), shift(p.hand), 18),
+        'back-mitt': translate(shift(p.hand)[0], shift(p.hand)[1]),
+        'back-pole': translate(shift(p.hand)[0], shift(p.hand)[1]) + ' rotate(' + (p.pole + 8) + 'deg)',
+        'upper-arm': limb(p.shoulder, p.elbow, 20),
+        'lower-arm': limb(p.elbow, p.hand, 18),
+        mitt: translate(p.hand[0], p.hand[1]),
+        pole: translate(p.hand[0], p.hand[1]) + ' rotate(' + p.pole + 'deg)'
+      }];
+    });
+    box.querySelectorAll('[data-ski-part]').forEach(function (el) {
+      var name = el.getAttribute('data-ski-part');
+      play(el, forms.map(function (f) { return [f[0], { transform: f[1][name] }]; }));
+    });
+    box.querySelectorAll('[data-ski-track] path').forEach(function (el) {
+      var total = trailLength + slide;
+      el.style.strokeDasharray = total + ' ' + total;
+      play(el, [[0, { opacity: 0, strokeDashoffset: px(total) }], [touch, { opacity: 0, strokeDashoffset: px(total) }],
+        [touch + 60, { opacity: 1, strokeDashoffset: px(slide * 0.85) }], [settle, { opacity: 1, strokeDashoffset: px(slide * 0.57) }],
+        [DUR, { opacity: 1, strokeDashoffset: '0px' }]]);
+    });
+    box.querySelectorAll('[data-particle]').forEach(function (el, n) {
+      var spread = powderFan[n][0], lift = powderFan[n][1], kick = touch + powderFan[n][2];
+      var backRoom = lowHop ? (side > 0 ? land : rightEdge - land) : landGap - clearance - 1.5;
+      var dx = Math.max(0, Math.min(backRoom, spread * height / 41));
+      var dy = lift * height / 48;
+      function burst(k, y, opacity) {
+        return { opacity: opacity, transform: translate(land - side * dx * k, ground + y) + ' scale(' + side + ', 1)' };
+      }
+      play(el, [[0, burst(0, 0, 0)], [kick, burst(0, 0, 0)], [kick + 48, burst(0.36, dy * 0.65, 1)],
+        [kick + 132, burst(0.75, dy, 0.86)], [kick + 310, burst(1, 2, 0)], [DUR, burst(1, 2, 0)]]);
+    });
+    play(box, [[0, { opacity: 1 }], [lite ? 1310 : 1700, { opacity: 1 }], [DUR, { opacity: 0 }]]);
+
+    mountOverlay(box);
   }
 
   // Companion overlay to drawActiveMatchLabel (oculist-l6m.39), not an effectsRegistry
