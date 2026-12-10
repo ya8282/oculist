@@ -876,6 +876,7 @@
     effectSled: 'Sled Run',
     effectSkater: 'Ice Skater',
     effectPolarBear: 'Polar Bear Peek',
+    effectFrost: 'Frost Frame',
 
     // Saved-list popover (oculist-l6m.9)
     listsBtnTitle: 'Saved Lists',
@@ -1014,7 +1015,8 @@
     skijump: { label: i18n.effectSkiJump, run: animateSkiJump, pack: 'winter' },
     sled: { label: i18n.effectSled, run: animateSled, pack: 'winter' },
     skater: { label: i18n.effectSkater, run: animateSkater, pack: 'winter' },
-    polarbear: { label: i18n.effectPolarBear, run: animatePolarBear, pack: 'winter' }
+    polarbear: { label: i18n.effectPolarBear, run: animatePolarBear, pack: 'winter' },
+    frost: { label: i18n.effectFrost, run: animateFrost, pack: 'winter' }
   };
 
   // oculist-tdj: the SINGLE place pack state (settings.enabledPacks) is read. Returns
@@ -13247,6 +13249,297 @@
     }
 
     play(root, fade);
+    mountOverlay(box);
+  }
+
+  // Frost Frame (oculist-3eed.6), Winter pack. Ice crystals grow along the four edges of the match
+  // into a jagged frame, the frame cracks into six pieces, and the pieces fall away. NOT a travel
+  // effect (it stays put around the match), so the rule 9 start-point cascade does not apply.
+  // Placement: surrounds the match at 6px clearance; the crystals compress against tight viewport
+  // edges (decided from the pre-scroll viewport rect). The box carries a fixed cutout over the match
+  // plus its 6px clearance, so nothing paints inside it, including the pieces that fall behind it.
+  // Wide match: the runs between the local-sized fronds lengthen, and the six breaks spread around
+  // the perimeter.
+  // Lite drops: the growth reveal, the crack and the falling shards; the full frame fades in, holds
+  // and fades out.
+  var frostRuns = 0;
+  function animateFrost(rect) {
+    if (!rect || rect.width === 0 || rect.height === 0) return;
+
+    var lite = !!settings.performanceMode;
+    var DUR = 2400, SNAP = 1800;
+    var GAP = 6.5; // Half a pixel past the six-pixel clearance, for antialiasing.
+    var STROKE = 1.75;
+    var INK = '#264052', ICE = '#BDE7F3', SHINE = '#EFFAFF', BLUE = '#75BEDB', SHADE = '#468EAF';
+    var BRANCH = [[0, .27], [.34, .28], [.63, .82], [.92, 1], [.85, .56],
+      [1.20, .70], [1.09, .37], [1.34, .16], [1.51, .19], [1.86, .63],
+      [1.84, .32], [2.19, 0]];
+    var scale = getBeaconScale();
+    // Ids live in the page's document, so each run gets its own prefix.
+    var uid = 'oc-frost' + (++frostRuns) + '-';
+
+    function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
+    function xy(p) { return p.map(function (n) { return n.toFixed(3); }).join(' '); }
+    function px(p) { return p.map(function (n) { return n + 'px'; }).join(' '); }
+    function linePath(points) { return 'M' + points.map(xy).join('L'); }
+    function polygon(points) { return linePath(points) + 'Z'; }
+    function length(points) {
+      return points.slice(1).reduce(function (sum, p, i) {
+        return sum + Math.hypot(p[0] - points[i][0], p[1] - points[i][1]);
+      }, 0);
+    }
+    var outline = 'stroke="' + INK + '" stroke-width="' + STROKE + '" stroke-linejoin="round"';
+    function shape(d, fill, extra) { return '<path d="' + d + '" fill="' + fill + '" ' + (extra || '') + '/>'; }
+    function transform(dx, dy, rot) { return 'translate(' + dx + 'px, ' + dy + 'px) rotate(' + rot + 'deg)'; }
+
+    // ---- Geometry (viewport space, pre-scroll; the overlay itself is placed in document space) ----
+    var docEl = document.documentElement;
+    var vw = docEl.clientWidth || window.innerWidth, vh = docEl.clientHeight || window.innerHeight;
+    var firstLine;
+    try {
+      var rg = searchRanges[activeIndex];
+      firstLine = rg && rg.getClientRects()[0];
+    } catch (e) {}
+    // A wrapped match keeps the crystals at one line's scale; Beacon Size then scales them.
+    var line = Math.min(rect.height, (firstLine && firstLine.height) || rect.height);
+    var tip = clamp(0.82 * line, 12, 29) * scale;
+
+    function perimeter() {
+      var inset = GAP + STROKE / 2;
+      var left = rect.left - inset, top = rect.top - inset;
+      var right = rect.right + inset, bottom = rect.bottom + inset;
+      var corners = [[left, top], [right, top], [right, bottom], [left, bottom]];
+      var axes = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+      var rooms = [top, vw - right, vh - bottom, left];
+      var edges = corners.map(function (c, i) {
+        var dx = axes[i][0], dy = axes[i][1];
+        var room = rooms[i] - 1.5;
+        var band = clamp(room, 2.8, 4 + 0.24 * tip);
+        return {
+          n: [dy, -dx],
+          len: dx ? right - left : bottom - top,
+          room: room,
+          band: band,
+          tip: clamp(room - band, 0, tip),
+          at: function (s, rise) { return [c[0] + dx * s + dy * rise, c[1] + dy * s - dx * rise]; }
+        };
+      });
+
+      function corner(i, rise) {
+        var prev = edges[(i + 3) % 4], edge = edges[i];
+        var priorRise = rise(prev), nextRise = rise(edge);
+        return [corners[i][0] + prev.n[0] * priorRise + edge.n[0] * nextRise,
+          corners[i][1] + prev.n[1] * priorRise + edge.n[1] * nextRise];
+      }
+
+      var outer = [], ridge = [], facets = [];
+      edges.forEach(function (edge, i) {
+        var span = Math.min(tip, edge.len / 5.7);
+        var at = edge.at, len = edge.len, band = edge.band;
+        var point = corner(i, function (side) { return side.band + side.tip * (side === edge ? 0.91 : 1); });
+        var joint = corner(i, function (side) { return side.band * 0.42; });
+        var last = edges[(i + 3) % 4];
+        var base = at(0, band + 0.27 * edge.tip);
+        var priorBase = last.at(last.len, last.band + 0.27 * 0.77 * last.tip);
+        outer.push(point);
+        ridge.push(joint, at(len * 0.24, band * 0.39), at(len * 0.51, band * 0.63), at(len * 0.79, band * 0.48));
+        facets.push(shape(polygon([point, joint, base]), i % 2 ? BLUE : SHINE),
+          shape(polygon([priorBase, point, joint]), i % 2 ? SHINE : SHADE));
+
+        function arm(dir, armScale) {
+          var points = BRANCH.map(function (b) {
+            return at(dir > 0 ? b[0] * span : len - b[0] * span, band + b[1] * edge.tip * armScale);
+          });
+          var root = at(dir > 0 ? span * 0.54 : len - span * 0.54, band * 0.36);
+          var foot = points[0], heel = points[1], shoulder = points[2], peak = points[3], notch = points[4],
+            barb = points[5], cleft = points[6], stem = points[7], fork = points[8], spur = points[9],
+            split = points[10], end = points[11];
+          facets.push(shape(polygon([foot, heel, shoulder, peak, root]), SHINE),
+            shape(polygon([root, peak, notch, barb, cleft, stem]), BLUE),
+            shape(polygon([root, notch, barb]), SHINE),
+            shape(polygon([stem, fork, spur, split, end]), ICE),
+            shape(polygon([fork, spur, split]), SHINE));
+          return points;
+        }
+        var forward = arm(1, 1);
+        var backward = arm(-1, 0.77).reverse();
+        outer.push.apply(outer, forward);
+        outer.push(at(len * 0.47, band * 0.86), at(len * 0.52, band * 1.05));
+        outer.push.apply(outer, backward);
+      });
+      var frame = polygon(outer) + polygon(corners);
+      var face = shape(frame, ICE, 'fill-rule="evenodd"') +
+        '<g clip-path="url(#' + uid + 'ice)">' + shape(polygon(outer) + polygon(ridge), BLUE, 'fill-rule="evenodd"') +
+        facets.join('') + '</g>' + shape(frame, 'none', outline);
+      return { edges: edges, corners: corners, corner: corner, frame: frame, face: face };
+    }
+
+    // The growth reveal: eight white dashed strokes in a mask, two per edge, each running from a corner
+    // toward the middle of its edge.
+    function grow(edges) {
+      var runs = [];
+      edges.forEach(function (edge, i) {
+        [-1, 1].forEach(function (dir) {
+          var other = edges[(i + (dir > 0 ? 3 : 1)) % 4];
+          var extension = other.band + other.tip + 2;
+          var points = [edge.at(dir > 0 ? -extension : edge.len + extension, edge.band / 2),
+            edge.at(edge.len / 2 + dir * 0.16, edge.band / 2)];
+          var end = length(points);
+          var seed = Math.min(end * 0.74, extension + edge.len * 0.09);
+          var begin = 16 + 22 * ((i + (dir < 0 ? 1 : 0)) % 4);
+          runs.push({
+            markup: shape(linePath(points), 'none', 'data-frost-grow stroke="#fff" stroke-width="' +
+              2 * (edge.band + edge.tip + 2) + '" stroke-dasharray="' + end + '" stroke-dashoffset="' + end + '"'),
+            frames: [[0, { strokeDashoffset: end }], [begin, { strokeDashoffset: end }],
+              [begin + 215, { strokeDashoffset: end - seed, easing: 'cubic-bezier(.3,.15,.38,1)' }],
+              [900, { strokeDashoffset: 0 }], [DUR, { strokeDashoffset: 0 }]]
+          });
+        });
+      });
+      return runs;
+    }
+
+    function fracture(ribbon) {
+      var edges = ribbon.edges, corners = ribbon.corners, corner = ribbon.corner;
+      var reach = tip * 2 + 12;
+      var splits = [[0, 0.49], [1, 0.30], [1, 0.71], [2, 0.52], [3, 0.34], [3, 0.69]].map(function (s, i) {
+        var side = s[0], t = s[1], edge = edges[side];
+        var pos = edge.len * t, lean = i % 2 ? -1 : 1;
+        var width = Math.min(1.5 + 0.19 * tip, 0.14 * edge.len);
+        var band = edge.band;
+        var zig = [[-0.64, -2], [0.48, 0.22 * band], [-0.72, 0.54 * band], [0.72, 0.79 * band],
+          [-0.33, band + 1], [0.95, band + tip * 0.56], [0.36, reach]];
+        return {
+          side: side,
+          points: zig.map(function (z) { return edge.at(pos + z[0] * lean * width, z[1]); }),
+          focus: edge.at(pos, band / 2),
+          t: t
+        };
+      });
+
+      var total = edges.reduce(function (sum, edge) { return sum + edge.len; }, 0);
+      var ringCrack = [];
+      edges.forEach(function (edge, side) {
+        var len = edge.len, band = edge.band;
+        ringCrack.push(corner(side, function (e) { return e.band * 0.53; }),
+          edge.at(len * 0.14, band * 0.64), edge.at(len * 0.20, band * 0.32), edge.at(len * 0.29, band * 0.71),
+          edge.at(len * 0.45, band * 0.39), edge.at(len * 0.56, band * 0.60), edge.at(len * 0.70, band * 0.35),
+          edge.at(len * 0.76, band * 0.72), edge.at(len * 0.91, band * 0.48));
+      });
+      ringCrack.push(corner(0, function (e) { return e.band * 0.53; }));
+      var crack = [ringCrack];
+      var timing = [[1490, 1710]];
+      splits.forEach(function (sp) {
+        var before = edges.slice(0, sp.side).reduce(function (sum, edge) { return sum + edge.len; }, 0);
+        var start = 1490 + (before + edges[sp.side].len * sp.t) / total * 210;
+        crack.push(sp.points);
+        timing.push([start, start + 54]);
+      });
+      var traces = crack.map(function (points, i) {
+        var dash = length(points) + 1;
+        var d = linePath(points);
+        return {
+          markup: '<g data-frost-crack stroke-linejoin="round" stroke-dasharray="' + dash + '" stroke-dashoffset="' + dash + '">' +
+            shape(d, 'none', 'stroke="' + SHINE + '" stroke-width="3.7"') +
+            shape(d, 'none', 'stroke="' + INK + '" stroke-width="' + (i ? 1.8 : 1.45) + '"') + '</g>',
+          frames: [[0, { strokeDashoffset: dash }], [timing[i][0], { strokeDashoffset: dash }],
+            [timing[i][1], { strokeDashoffset: 0 }], [DUR, { strokeDashoffset: 0 }]]
+        };
+      });
+
+      var kicks = [[19, -15], [20, 0], [15, 11], [-16, 12], [-20, 0], [-18, -14]];
+      var turns = [13, 17, -10, 11, -16, -12];
+      // The kick and the fall grow with Beacon Size, like the crystals; room at a viewport edge caps the kick.
+      function limit(value, side) {
+        return Math.sign(value) * clamp(edges[side].room * 0.62, 0, Math.abs(value));
+      }
+      function cornerReach() { return reach; }
+      var shards = splits.map(function (from, i) {
+        var to = splits[(i + 1) % splits.length];
+        var around = [];
+        for (var side = from.side; side !== to.side; side = (side + 1) % 4) {
+          around.push(corner((side + 1) % 4, cornerReach));
+        }
+        var focus = around.length ? corners[(from.side + 1) % 4] :
+          from.focus.map(function (n, j) { return (n + to.focus[j]) / 2; });
+        var dx = kicks[i][0] * scale, dy = kicks[i][1] * scale;
+        var x = limit(dx, dx > 0 ? 1 : 3);
+        var y = limit(dy, dy > 0 ? 2 : 0);
+        var arm = Math.max(Math.hypot(from.focus[0] - focus[0], from.focus[1] - focus[1]),
+          Math.hypot(to.focus[0] - focus[0], to.focus[1] - focus[1]));
+        var turn = turns[i] * Math.min(1, 48 / arm);
+        var cut = linePath(from.points) + linePath(to.points);
+        return {
+          clip: '<clipPath id="' + uid + 'chip-' + i + '">' +
+            shape(polygon(from.points.concat(around, to.points.slice().reverse())), ICE) + '</clipPath>',
+          markup: '<g data-particle style="opacity:0;transform-box:view-box;transform-origin:' + px(focus) + '">' +
+            '<g clip-path="url(#' + uid + 'chip-' + i + ')"><use href="#' + uid + 'face"/>' +
+            shape(cut, 'none', outline + ' clip-path="url(#' + uid + 'ice)"') + '</g></g>',
+          frames: [[0, { opacity: 0, transform: transform(0, 0, 0), easing: 'step-end' }],
+            [SNAP, { opacity: 1, transform: transform(x * 0.22, y * 0.22, 0), easing: 'cubic-bezier(.15,.64,.35,1)' }],
+            [1900 + 9 * (i % 3), { opacity: 1, transform: transform(x, y, turn * 0.18), easing: 'ease-in' }],
+            [DUR, { opacity: 0, transform: transform(x * 1.28, y + 20 * scale, turn) }]]
+        };
+      });
+      return { traces: traces, shards: shards };
+    }
+
+    var ribbon = perimeter();
+    var growth = lite ? [] : grow(ribbon.edges);
+    var broken = lite ? { traces: [], shards: [] } : fracture(ribbon);
+    var traces = broken.traces, shards = broken.shards;
+
+    // ---- DOM: a viewport-sized box at the current scroll offset, clipped around the match plus its
+    // clearance so no paint enters it, and so a frame wider than the viewport never extends the document ----
+    var L = rect.left - GAP, T = rect.top - GAP, R = rect.right + GAP, B = rect.bottom + GAP;
+    var box = document.createElement('div');
+    box.className = 'oc-beacon oc-beacon-transient oc-frost';
+    box.setAttribute('aria-hidden', 'true');
+    box.style.cssText = 'position:absolute;left:' + window.scrollX + 'px;top:' + window.scrollY + 'px;width:' + vw +
+      'px;height:' + vh + 'px;overflow:hidden;pointer-events:none;z-index:2147483642;' +
+      'clip-path:polygon(evenodd,0 0,' + vw + 'px 0,' + vw + 'px ' + vh + 'px,0 ' + vh + 'px,0 0,' +
+      L + 'px ' + T + 'px,' + R + 'px ' + T + 'px,' + R + 'px ' + B + 'px,' + L + 'px ' + B + 'px,' + L + 'px ' + T + 'px);';
+    function markup(items) { return items.map(function (item) { return item.markup; }).join(''); }
+    box.innerHTML = '<svg aria-hidden="true" width="' + vw + '" height="' + vh + '" viewBox="0 0 ' + vw + ' ' + vh +
+      '" style="display:block">' +
+      '<defs>' +
+      '<clipPath id="' + uid + 'ice">' + shape(ribbon.frame, ICE, 'clip-rule="evenodd"') + '</clipPath>' +
+      '<g id="' + uid + 'face">' + ribbon.face + '</g>' +
+      (lite ? '' : '<mask id="' + uid + 'growth" maskUnits="userSpaceOnUse" x="0" y="0" width="' + vw +
+        '" height="' + vh + '">' + markup(growth) + '</mask>') +
+      shards.map(function (shard) { return shard.clip; }).join('') +
+      '</defs>' +
+      '<g data-frost-frame' + (lite ? '' : ' mask="url(#' + uid + 'growth)"') + '>' +
+      '<use href="#' + uid + 'face"/>' +
+      '<g clip-path="url(#' + uid + 'ice)">' + markup(traces) + '</g></g>' +
+      markup(shards) + '</svg>';
+
+    // Every Animation hangs off the box cancelBeacons() selects (rule 4); each cleans up on finish or cancel (rule 5).
+    var dur = getBeaconDuration(DUR);
+    var anims = [];
+    box.__waapiAnims = anims;
+    var gone = function () { box.remove(); };
+    // Every frame list ends at DUR (offset 1) so the held value never drifts back to the underlying style.
+    function play(el, frames) {
+      var an = el.animate(frames.map(function (f) {
+        return Object.assign({ offset: f[0] / DUR }, f[1]);
+      }), { duration: dur, fill: 'both' });
+      anims.push(an);
+      an.finished.then(gone).catch(gone);
+    }
+    function playAll(selector, tracks) {
+      box.querySelectorAll(selector).forEach(function (node, i) { play(node, tracks[i].frames); });
+    }
+    if (!lite) {
+      playAll('[data-frost-grow]', growth);
+      playAll('[data-frost-crack]', traces);
+      playAll('[data-particle]', shards);
+    }
+    var hold = lite ?
+      [[0, { opacity: 0, easing: 'ease-out' }], [350, { opacity: 1 }],
+        [1680, { opacity: 1, easing: 'ease-in' }], [DUR, { opacity: 0 }]] :
+      [[0, { opacity: 1, easing: 'step-end' }], [SNAP, { opacity: 0 }], [DUR, { opacity: 0 }]];
+    play(box.querySelector('[data-frost-frame]'), hold);
     mountOverlay(box);
   }
 

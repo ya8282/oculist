@@ -662,14 +662,14 @@ describe('Oculist Preference Panel Tests', () => {
       createDOMEnvironment();
       const codePath = path.join(__dirname, '../extension/content.js');
       const original = fs.readFileSync(codePath, 'utf8');
-      const target = "polarbear: { label: i18n.effectPolarBear, run: animatePolarBear, pack: 'winter' }\n  };";
+      const target = "frost: { label: i18n.effectFrost, run: animateFrost, pack: 'winter' }\n  };";
       assert.ok(
         original.includes(target),
         'fixture setup: expected the effectsRegistry closing entry not found — did its shape change?'
       );
       const patched = original.replace(
         target,
-        "polarbear: { label: i18n.effectPolarBear, run: animatePolarBear, pack: 'winter' }, " +
+        "frost: { label: i18n.effectFrost, run: animateFrost, pack: 'winter' }, " +
           "auroraGamma: { label: 'Aurora Gamma', run: animateCyberVision, pack: 'aurora' }, " +
           "auroraAlpha: { label: 'Aurora Alpha', run: animateCyberVision, pack: 'aurora' }\n  };"
       );
