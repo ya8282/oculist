@@ -873,6 +873,7 @@
     effectSnowman: 'Snowman Build',
     effectPenguin: 'Penguin Slide',
     effectSkiJump: 'Ski Jump',
+    effectSled: 'Sled Run',
 
     // Saved-list popover (oculist-l6m.9)
     listsBtnTitle: 'Saved Lists',
@@ -1008,7 +1009,8 @@
     mummyunwrap: { label: i18n.effectMummyUnwrap, run: animateMummyUnwrap, pack: 'halloween' },
     snowman: { label: i18n.effectSnowman, run: animateSnowman, pack: 'winter' },
     penguin: { label: i18n.effectPenguin, run: animatePenguin, pack: 'winter' },
-    skijump: { label: i18n.effectSkiJump, run: animateSkiJump, pack: 'winter' }
+    skijump: { label: i18n.effectSkiJump, run: animateSkiJump, pack: 'winter' },
+    sled: { label: i18n.effectSled, run: animateSled, pack: 'winter' }
   };
 
   // oculist-tdj: the SINGLE place pack state (settings.enabledPacks) is read. Returns
@@ -12521,6 +12523,267 @@
         [kick + 132, burst(0.75, dy, 0.86)], [kick + 310, burst(1, 2, 0)], [DUR, burst(1, 2, 0)]]);
     });
     play(box, [[0, { opacity: 1 }], [lite ? 1310 : 1700, { opacity: 1 }], [DUR, { opacity: 0 }]]);
+
+    mountOverlay(box);
+  }
+
+  function animateSled(rect) {
+    if (!rect || rect.width === 0 || rect.height === 0) return;
+
+    var lite = !!settings.performanceMode;
+    var DUR = 2400, HEIGHT = 112, GAP = 10;
+    var SLOPE_X = Math.cos(Math.PI / 9), SLOPE_Y = Math.sin(Math.PI / 9);
+    var SNOW = '#D6ECFA', LIGHT = '#F2F9FE', SHADE = '#A9CBE3', INK = '#2B3A4A';
+    var COAT = '#4F6D9A', COAT_SHADE = '#3B5378', SKIN = '#D8A47F', SCARF = '#2F8F9D';
+    var EDGE = ' stroke="' + INK + '" stroke-width="1.5" stroke-linecap="round" ' +
+      'stroke-linejoin="round" vector-effect="non-scaling-stroke"';
+    var POWDER = [
+      [-9, -24, 4.0], [-25, -29, 3.8], [-41, -19, 3.9], [-31, -8, 4.5],
+      [-16, -38, 3.1], [-31, -43, 2.6], [-47, -28, 2.9], [-12, -14, 2.5],
+      [-53, -9, 3.0], [-22, -19, 2.7]
+    ];
+    function clamp(n, min, max) { return Math.max(min, Math.min(max, n)); }
+    function path(outline, color, edge) {
+      return '<path d="' + outline + '" fill="' + color + '"' + (edge ? EDGE : '') + '/>';
+    }
+    function translate(x, y) { return 'translate(' + x + 'px,' + y + 'px)'; }
+
+    // ---- Geometry (viewport space, pre-scroll; the overlay itself is placed in document space) ----
+    var root = document.documentElement;
+    var vw = root.clientWidth || window.innerWidth, vh = root.clientHeight || window.innerHeight;
+    var firstLine;
+    try {
+      var rg = searchRanges[activeIndex];
+      firstLine = rg && rg.getClientRects()[0];
+    } catch (e) {}
+    var line = Math.min(rect.height, (firstLine && firstLine.height) || rect.height);
+
+    // Start-point cascade (animateTrail's): cursor, else the find bar, else the viewport centre.
+    var start;
+    if (lastMouseX !== null && lastMouseY !== null) {
+      start = { x: lastMouseX, y: lastMouseY };
+    } else if (wrap) {
+      var wrapRect = wrap.getBoundingClientRect();
+      start = { x: wrapRect.left + wrapRect.width / 2, y: wrapRect.top + wrapRect.height / 2 };
+    } else {
+      start = { x: vw / 2, y: vh / 2 };
+    }
+
+    function placement(r, size) {
+      var center = (r.left + r.right) / 2;
+      var preferred = start.x <= center ? 1 : -1;
+      var lead = Math.max(18, 1.5 * line);
+      var depth = clamp(size * 0.11, 5, 9);
+      var base = clamp(r.bottom, size * 1.16 + 17, vh - depth - 3);
+
+      function room(d) { return d > 0 ? r.left : vw - r.right; }
+      function hillRoom(d) {
+        return Math.min(160, (room(d) - lead - 0.92 * size - 4) / SLOPE_X,
+          (base - size * 1.16 - 4) / SLOPE_Y);
+      }
+
+      var minHill = Math.max(26, size * 0.34);
+      var dir = preferred;
+      if (hillRoom(dir) < minHill && hillRoom(-dir) >= minHill) dir = -dir;
+      if (hillRoom(dir) >= minHill) {
+        var edge = dir > 0 ? r.left : r.right;
+        var foot = edge - dir * lead;
+        // The pointer's projection picks the entrance on the fixed slope.
+        var projected = (foot - start.x) * dir * SLOPE_X + (base - start.y) * SLOPE_Y;
+        var length = clamp(projected + size * 0.2, minHill, hillRoom(dir));
+        return { dir: dir, size: size, depth: depth, base: base, foot: foot, length: length, stop: edge - dir * GAP };
+      }
+
+      var below = vh - r.bottom;
+      var above = r.top;
+      var laneRoom = Math.max(above, below);
+      if (room(dir) < size * 1.1 + GAP + 4 && room(-dir) > room(dir)) dir = -dir;
+      if (room(dir) >= size * 1.1 + GAP + 4 || room(dir) > laneRoom) {
+        size = Math.min(size, (room(dir) - GAP - 4) / 1.1, (vh - 12) / 1.16);
+        if (size < 4) return;
+        var stop = (dir > 0 ? r.left : r.right) - dir * GAP;
+        var approach = clamp(room(dir) - size * 1.1 - GAP - 4, 0, size * 0.95);
+        base = clamp(r.bottom, size * 1.12 + 3, vh - depth - 3);
+        return { dir: dir, size: size, depth: depth, base: base, foot: stop - dir * approach, stop: stop, length: 0 };
+      }
+
+      size = Math.min(size, (laneRoom - 14) / 1.16, (vw - 12) / 1.65);
+      if (size < 4) return;
+      depth = clamp(size * 0.11, 5, 9);
+      dir = preferred;
+      var back = size * 1.1 + 4;
+      var stopX = dir > 0 ? clamp(center + size * 0.43, back, vw - 4) : clamp(center - size * 0.43, 4, vw - back);
+      var available = dir > 0 ? stopX - back : vw - back - stopX;
+      base = below >= above ? r.bottom + 8 + size * 1.16 : r.top - 8 - depth;
+      return {
+        dir: dir, size: size, depth: depth, base: base,
+        foot: stopX - dir * clamp(available, 0, size * 1.05), stop: stopX, length: 0
+      };
+    }
+
+    // Beacon Size scales the figure; placement shrinks it further when the lanes are tight.
+    var p = placement(rect, clamp(1.8 * line, 26, 84) * getBeaconScale());
+    if (!p) return;
+
+    function hill() {
+      var crest = p.foot - p.dir * SLOPE_X * p.length;
+      var high = p.base - SLOPE_Y * p.length;
+      var toe = p.stop - p.dir * 2;
+      return '<g class="sled-hill">' +
+        path('M' + crest + ' ' + high + ' L' + p.foot + ' ' + p.base + ' H' + toe +
+          ' Q' + (toe + 4 * p.dir) + ' ' + (p.base + p.depth * 0.48) + ' ' + toe + ' ' + (p.base + p.depth * 0.6) +
+          ' H' + (p.foot - 4 * p.dir) + ' L' + (crest - 2 * p.dir) + ' ' + (high + p.depth) + ' Z', SNOW, true) +
+        path('M' + (crest + p.dir) + ' ' + (high + 1) + ' L' + p.foot + ' ' + (p.base + 1) +
+          ' H' + (toe - p.dir) + ' L' + (p.foot - 5 * p.dir) + ' ' + (p.base + p.depth * 0.45) +
+          ' L' + crest + ' ' + (high + p.depth * 0.49) + 'Z', LIGHT) +
+        '</g>';
+    }
+
+    function rider() {
+      return '<g class="sled-turn">' +
+        '<g class="sled-far-runner">' +
+        path('M-99 -12 L-17 -12 Q-9 -12 -9 -23 Q-9 -27 -5 -27 Q0 -26 -1 -20 Q-3 -5 -17 -5 H-98 Q-107 -6 -109 -10 Q-109 -15 -105 -14Z', '#65798A', true) +
+        path('M-92 -22 H-85 L-87 -9 H-94Z M-35 -22 H-28 L-29 -8 H-36Z', '#8A99A8', true) +
+        '</g>' +
+        path('M-98 -20 L-91 -20 L-94 -6 L-101 -6Z M-27 -21 H-20 L-22 -6 H-30Z', '#8A99A8', true) +
+        path('M-107 -7 Q-103 -5 -96 -5 H-18 Q-9 -6 -9 -17 Q-9 -22 -5 -22 Q0 -22 -1 -15 Q-4 0 -17 0 H-99 Q-109 0 -113 -5 Q-115 -11 -110 -10Z', '#8A99A8', true) +
+        path('M-106 -6 Q-104 -5 -97 -5 H-18 Q-9 -6 -7 -13 Q-8 -3 -18 -2 H-97 Q-104 -2 -106 -6Z', '#BDCBD5') +
+        path('M-105 -30 L-22 -30 Q-16 -30 -15 -25 L-16 -20 Q-17 -17 -23 -17 H-105 Q-109 -18 -108 -23Z', '#6B4A2B', true) +
+        path('M-103 -28 H-22 Q-18 -27 -18 -25 L-19 -23 H-106Z', '#8A6440') +
+        path('M-80 -36 Q-68 -48 -52 -45 Q-39 -43 -29 -33 L-34 -27 L-82 -28Z', COAT_SHADE, true) +
+        path('M-80 -37 Q-62 -51 -47 -42 Q-38 -38 -32 -30 L-37 -26 H-71 Q-80 -29 -80 -37Z', COAT, true) +
+        path('M-39 -27 L-35 -38 Q-32 -44 -25 -43 Q-19 -41 -19 -35 L-21 -27Z', '#405367', true) +
+        path('M-25 -40 Q-21 -39 -23 -33 L-25 -29 H-30Z', '#64798B') +
+        '<g transform="translate(-72 -31)"><g class="sled-pitch">' +
+        '<g transform="translate(15 -27)"><g class="sled-wave">' +
+        path('M-4 -5 Q1 -8 7 -3 L24 12 L19 20 Q15 22 9 17 L-2 7 Q-7 1 -4 -5Z', COAT_SHADE, true) +
+        path('M19 14 Q21 10 24 13 Q27 10 29 14 Q31 17 29 19 Q32 23 28 25 Q25 28 21 25 Q17 25 16 21Z', SKIN, true) +
+        '</g></g>' +
+        path('M-23 2 Q-26 -11 -18 -23 Q-10 -34 2 -33 Q15 -30 19 -15 L13 0 Q-2 6 -23 2Z', COAT, true) +
+        path('M-18 -16 Q-23 -8 -20 0 Q-12 4 -3 2 Q-12 -3 -12 -14Z', COAT_SHADE) +
+        path('M6 -23 L-1 -11 L8 -4', 'none', true) +
+        path('M5 -3 Q9 -8 15 -5 Q20 -2 19 2 Q18 7 14 6 Q11 9 8 6 Q4 6 4 2Z', SKIN, true) +
+        '<g transform="translate(-14 -35)"><g class="sled-scarf">' +
+        path('M3 -3 Q-11 -1 -25 -10 L-31 -4 Q-23 4 -14 5 L-31 9 L-26 16 Q-12 16 2 7Z', SCARF, true) +
+        path('M-28 -4 Q-17 3 -10 2 Q-20 -2 -25 -7Z M-26 10 Q-14 9 -7 5 Q-14 12 -24 13Z', '#59AAB1') +
+        '</g></g>' +
+        path('M-23 -40 Q-12 -36 7 -39 Q13 -36 10 -30 Q0 -26 -18 -31 Q-24 -32 -23 -40Z', SCARF, true) +
+        path('M-21 -54 Q-13 -68 6 -66 Q22 -64 23 -50 Q23 -36 8 -34 Q-11 -33 -21 -44Z', SKIN, true) +
+        path('M-21 -51 Q-13 -49 -8 -55 Q-3 -49 3 -56 Q6 -52 11 -58 Q15 -54 21 -54 L22 -61 L6 -68 L-15 -62Z', '#6B4A2B', true) +
+        path('M-17 -46 Q-14 -40 -4 -38 Q-11 -41 -11 -46Z', '#B9845F') +
+        '<ellipse cx="7" cy="-48" rx="2" ry="3" fill="' + INK + '"/>' +
+        '<ellipse cx="17" cy="-47" rx="2" ry="3" fill="' + INK + '"/>' +
+        path('M12 -40 Q15 -38 18 -40', 'none', true) +
+        path('M-21 -62 Q-28 -63 -28 -69 Q-32 -75 -26 -78 Q-22 -82 -17 -79 Q-11 -80 -10 -74 Q-8 -69 -14 -65Z', LIGHT, true) +
+        path('M-28 -70 Q-29 -75 -24 -76 Q-26 -70 -19 -68 L-15 -68 L-20 -64Z', SHADE) +
+        path('M-24 -44 Q-30 -49 -27 -59 Q-24 -73 -8 -73 Q12 -76 23 -61 Q25 -57 22 -55 Q3 -60 -24 -44Z', '#D9A441', true) +
+        path('M-24 -54 Q-10 -69 13 -68 Q-10 -67 -25 -49Z', '#A77831') +
+        path('M-16 -65 Q-9 -72 1 -70 Q7 -70 11 -68 Q-1 -69 -16 -61Z', '#ECBA58') +
+        '</g></g></g>';
+    }
+
+    function spray(chunks) {
+      return '<g class="sled-spray">' +
+        path('M-43 -3 Q-29 -5 -28 -13 Q-24 -24 -18 -19 Q-19 -25 -13 -30 Q-6 -34 -5 -28 Q-5 -23 -12 -17 Q-3 -21 -4 -14 Q-5 -9 -13 -7 Q-5 -8 -6 -3 Q-7 0 -16 0 H-38 Q-46 0 -43 -3Z', SNOW, true) +
+        path('M-38 -3 Q-23 -5 -17 -16 Q-19 -10 -12 -13 Q-15 -7 -20 -6 Q-9 -7 -9 -4 Q-13 -1 -38 -3Z', SHADE) +
+        path('M-26 -9 Q-22 -13 -21 -17 Q-18 -20 -17 -17 Q-19 -13 -26 -9Z M-16 -21 Q-11 -30 -8 -29 Q-7 -26 -16 -21Z', LIGHT) +
+        chunks.map(function (chip) {
+          var radius = chip[2];
+          var pose = lite ? ' transform="translate(' + chip[0] + ' ' + chip[1] + ')"' : '';
+          return '<g data-particle=""' + pose + '>' +
+            path('M' + (-radius) + ' 0 Q' + (-radius * 0.68) + ' ' + (-radius) + ' 1 ' + (-radius) +
+              ' Q' + radius + ' ' + (-radius) + ' ' + radius + ' 0 Q' + radius + ' ' + radius + ' 0 ' + radius +
+              ' Q' + (-radius) + ' ' + radius + ' ' + (-radius) + ' 0Z', SNOW, true) +
+            path('M' + (-radius * 0.53) + ' 1 Q1 2 ' + (radius * 0.68) + ' -1 Q' +
+              (radius * 0.64) + ' ' + (radius * 0.8) + ' ' + (-radius * 0.53) + ' 1Z', SHADE) +
+            '</g>';
+        }).join('') + '</g>';
+    }
+
+    // ---- DOM: a viewport-sized box placed at the current scroll offset, so it never extends the document ----
+    var scale = p.size / HEIGHT;
+    var facing = 'scale(' + p.dir * scale + ' ' + scale + ')';
+    var chunks = lite ? POWDER.slice(0, 4) : POWDER;
+    var box = document.createElement('div');
+    box.className = 'oc-beacon oc-beacon-transient oc-sled';
+    box.setAttribute('aria-hidden', 'true');
+    box.style.cssText = 'position:absolute;left:' + window.scrollX + 'px;top:' + window.scrollY + 'px;width:' + vw +
+      'px;height:' + vh + 'px;overflow:hidden;pointer-events:none;z-index:2147483642';
+    box.innerHTML = '<svg width="' + vw + '" height="' + vh + '" style="display:block;overflow:visible" aria-hidden="true">' +
+      (lite || !p.length ? '' : hill()) +
+      '<g class="sled-carrier"><g transform="' + facing + '">' + rider() + '</g></g>' +
+      '<g transform="translate(' + p.stop + ' ' + (p.base - 1) + ') ' + facing + '">' + spray(chunks) + '</g></svg>';
+
+    // Every Animation hangs off the box cancelBeacons() selects (rule 4); each cleans up on finish or cancel (rule 5).
+    var dur = getBeaconDuration(DUR);
+    var anims = [];
+    box.__waapiAnims = anims;
+    var gone = function () { box.remove(); };
+    // Keyframe lists end at offset 1 so the held value never drifts back to the underlying style.
+    function play(el, steps, property) {
+      var last = steps[steps.length - 1];
+      if (last[0] < DUR) steps = steps.concat([[DUR, last[1]]]);
+      var a = el.animate(steps.map(function (step) {
+        var frame = { offset: step[0] / DUR };
+        frame[property] = step[1];
+        if (step[2]) frame.easing = step[2];
+        return frame;
+      }), { duration: dur, fill: 'both' });
+      anims.push(a);
+      a.finished.then(gone).catch(gone);
+    }
+    function tilt(el, steps) {
+      play(el, steps.map(function (step) { return [step[0], 'rotate(' + step[1] + 'deg)', step[2]]; }), 'transform');
+    }
+    function node(selector) { return box.querySelector(selector); }
+
+    play(box, [[0, 0], [lite ? 140 : 105, 1], [1900, 1], [DUR, 0]], 'opacity');
+
+    var stopPose = translate(p.stop, p.base);
+    var skidPose = 'rotate(10deg) scaleX(.89)';
+    var flatPose = 'rotate(0deg) scaleX(1)';
+    tilt(node('.sled-wave'), lite ?
+      [[0, 0], [540, 0], [660, -105], [750, -74], [850, -105], [1000, 0]] :
+      [[0, 0], [1400, 0], [1500, -105], [1560, -74], [1635, -105], [1700, -74], [1775, -105], [1900, 0]]);
+
+    if (lite) {
+      node('.sled-carrier').style.transform = stopPose;
+      node('.sled-turn').style.transform = skidPose;
+      node('.sled-far-runner').style.transform = translate(-5, -7);
+      tilt(node('.sled-pitch'), [[0, 22], [440, 22], [650, 0]]);
+      play(node('.sled-spray'), [[0, 1], [210, 1], [710, 0]], 'opacity');
+      mountOverlay(box);
+      return;
+    }
+
+    var distance = Math.abs(p.stop - p.foot);
+    var brake = p.stop - p.dir * Math.min(distance * 0.56, 11 + p.size * 0.1);
+    var shift = Math.max(0, p.length - p.size * 0.18);
+    var first = translate(p.foot - p.dir * SLOPE_X * shift, p.base - SLOPE_Y * shift);
+    play(node('.sled-carrier'), [
+      [0, first, 'cubic-bezier(.46,.12,.7,.68)'], [p.length ? 745 : 90, translate(p.foot, p.base)],
+      [1000, translate(brake, p.base), 'cubic-bezier(.25,.7,.48,1)'], [1400, stopPose]
+    ], 'transform');
+    var turning = p.length ?
+      [[0, 'rotate(20deg) scaleX(1)'], [725, 'rotate(20deg) scaleX(1)'], [895, flatPose]] :
+      [[0, flatPose]];
+    turning.push([1000, flatPose], [1210, 'rotate(12deg) scaleX(.86)', 'ease-out'], [1400, skidPose]);
+    play(node('.sled-turn'), turning, 'transform');
+    play(node('.sled-far-runner'), [
+      [0, translate(0, 0)], [1000, translate(0, 0)], [1210, translate(-6, -8)], [1400, translate(-5, -7)]
+    ], 'transform');
+    tilt(node('.sled-pitch'), [[0, 0], [1000, 0], [1200, 23], [1360, 14], [1470, 0]]);
+    tilt(node('.sled-scarf'), [[0, 3], [1020, 3], [1180, -16], [1300, 16], [1420, -6], [1520, 0]]);
+    play(node('.sled-spray'), [[0, 0], [1040, 0], [1160, 1], [1320, 1], [1500, 0]], 'opacity');
+    box.querySelectorAll('[data-particle]').forEach(function (chip, i) {
+      var piece = chunks[i];
+      var launch = 1040 + i * 7;
+      play(chip, [
+        [0, translate(-26, -3) + ' scale(.28)'], [launch, translate(-26, -3) + ' scale(.28)', 'ease-out'],
+        [launch + 165, translate(piece[0], piece[1]) + ' scale(1)'],
+        [1390, translate(piece[0] - 2, piece[1] + 8) + ' scale(.72)']
+      ], 'transform');
+    });
 
     mountOverlay(box);
   }
