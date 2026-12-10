@@ -7,6 +7,8 @@ below the 1.5.0 heading is what landed across that span.
 
 ## [Unreleased]
 
+## [1.10.0] — 2026-12-12
+
 ### Added
 
 * **Winter pack.** A third effect pack, free. It is turned on for new installs and for anyone
