@@ -12345,7 +12345,8 @@
     var farRoom = side > 0 ? rightRoom : leftRoom;
     function parabola(u) { return 4 * u * (1 - u); }
     function jumpGeometry(h) {
-      var landGap = Math.min(1.5 * line, Math.max(clearance, farRoom - h * 0.55 - 2));
+      // The landing gap grows with the figure: at large Beacon Sizes the ski tail (0.67h) outreaches 1.5 lines.
+      var landGap = Math.min(Math.max(1.5 * line, h * 0.67 + clearance), Math.max(clearance, farRoom - h * 0.55 - 2));
       var span = rect.width + launchGap + landGap;
       var edgeFactor = Math.min(parabola(launchGap / span), parabola(1 - landGap / span));
       return { landGap: landGap, span: span, rise: (rect.height + clearance + h + 1) / edgeFactor };

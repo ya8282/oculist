@@ -675,6 +675,52 @@ describe('Ski Jump: a skier launches beside the match, arcs over it and lands on
     }
   });
 
+  test('Lite at Beacon Size XL: the landing frames (560 to 640ms) leave the match rect pixel-identical, with the match clear of the ski tail and the page scrolled', async () => {
+    let decodePage;
+    try {
+      decodePage = await ctx.newPage();
+      const decode = (buf) => decodePage.evaluate(async (b64) => {
+        const img = new Image();
+        img.src = 'data:image/png;base64,' + b64;
+        await img.decode();
+        const c = document.createElement('canvas');
+        c.width = img.width; c.height = img.height;
+        const g = c.getContext('2d');
+        g.drawImage(img, 0, 0);
+        return Array.from(g.getImageData(0, 0, c.width, c.height).data);
+      }, buf.toString('base64'));
+      await setSettings({ performanceMode: true });
+      await setSize('xl');
+      await useTarget('target', 400);
+      // An inline-block box is taller than its glyph box by the line leading, as in the cross-effect QA page.
+      await page.evaluate(() => { document.getElementById('target').style.display = 'inline-block'; });
+      await replay();
+      await cancelAndWaitClean();
+      // The element box is the protected rect.
+      const clip = await page.evaluate(() => {
+        const r = document.getElementById('target').getBoundingClientRect();
+        return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
+      });
+      const base = await decode(await page.screenshot({ clip }));
+      await replayFrozen();
+      for (let t = 560; t <= 640; t += 10) {
+        await seek(t);
+        const shot = await decode(await page.screenshot({ clip }));
+        let dirty = 0;
+        for (let i = 0; i < base.length; i += 4) {
+          if (Math.max(Math.abs(base[i] - shot[i]), Math.abs(base[i + 1] - shot[i + 1]), Math.abs(base[i + 2] - shot[i + 2])) > 0) dirty++;
+        }
+        assert.strictEqual(dirty, 0, `Lite XL t=${t}ms: ${dirty} match-rect pixels differ from the effect-free baseline`);
+      }
+    } finally {
+      if (decodePage) await decodePage.close();
+      await page.evaluate(() => { document.getElementById('target').style.display = ''; });
+      await setSettings({ performanceMode: false });
+      await setSize('m');
+      await cancelAndWaitClean();
+    }
+  });
+
   test('beat order (Full): ramp and approach, the jump over the match, a landing with the ski trail and powder, then a stand', async () => {
     await useTarget('target', 300);
     await replayFrozen();

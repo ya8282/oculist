@@ -248,7 +248,7 @@ describe(`Winter cross-effect QA (${WINTER.join(', ')})`, () => {
       for (const lite of [false, true]) {
         for (const size of SIZES) {
           // Known open defects: the case still runs and reports, but does not fail the run. Remove the entry when its bead is fixed.
-          const todo = { 'skijump/lite/xl': 'oculist-3eed.18' }[`${key}/${lite ? 'lite' : 'full'}/${size}`];
+          const todo = {}[`${key}/${lite ? 'lite' : 'full'}/${size}`];
           test(`${key} ${lite ? 'Lite' : 'Full'} Beacon Size ${size.toUpperCase()}: never enters the match glyph box, match pixels unchanged, drains after completion`, { todo }, async () => {
             errors.length = 0;
             const label = `${key}/${lite ? 'lite' : 'full'}/${size}`;
