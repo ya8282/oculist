@@ -7,6 +7,12 @@ below the 1.5.0 heading is what landed across that span.
 
 ## [Unreleased]
 
+### Added
+
+* **Winter pack.** A third effect pack, free. It is turned on for new installs and for anyone
+  who has Halloween or Adventure on. If you had both of those off, switch Winter on from Load
+  effect packs or from the settings panel.
+
 ### Changed
 
 * **Black Cat Pounce.** The final paw position lands closer to the matching word.
