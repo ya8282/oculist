@@ -874,6 +874,7 @@
     effectPenguin: 'Penguin Slide',
     effectSkiJump: 'Ski Jump',
     effectSled: 'Sled Run',
+    effectSkater: 'Ice Skater',
 
     // Saved-list popover (oculist-l6m.9)
     listsBtnTitle: 'Saved Lists',
@@ -1010,7 +1011,8 @@
     snowman: { label: i18n.effectSnowman, run: animateSnowman, pack: 'winter' },
     penguin: { label: i18n.effectPenguin, run: animatePenguin, pack: 'winter' },
     skijump: { label: i18n.effectSkiJump, run: animateSkiJump, pack: 'winter' },
-    sled: { label: i18n.effectSled, run: animateSled, pack: 'winter' }
+    sled: { label: i18n.effectSled, run: animateSled, pack: 'winter' },
+    skater: { label: i18n.effectSkater, run: animateSkater, pack: 'winter' }
   };
 
   // oculist-tdj: the SINGLE place pack state (settings.enabledPacks) is read. Returns
@@ -12785,6 +12787,253 @@
       ], 'transform');
     });
 
+    mountOverlay(box);
+  }
+
+  function animateSkater(rect) {
+    if (!rect || rect.width === 0 || rect.height === 0) return;
+
+    var lite = !!settings.performanceMode;
+    var DUR = 3200;
+    var INK = '#2B3A4A', COAT = '#4F6D9A', SHADE = '#3B5378', SCARF = '#2F8F9D', SKIN = '#D8A47F';
+    var HI = '#E8F6FC', ICE = '#BFE3F2';
+    function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
+    function point(x, y) { return { x: x, y: y }; }
+    function distance(a, b) { return Math.hypot(b.x - a.x, b.y - a.y); }
+    function px(n) { return n.toFixed(3) + 'px'; }
+    function translate(p) { return 'translate(' + px(p.x) + ',' + px(p.y) + ')'; }
+    function path(d, fill, extra) { return '<path d="' + d + '" fill="' + fill + '" ' + (extra || '') + '/>'; }
+
+    var boot =
+      path('M-8 -5v4h-3q-3 0-2 2H9q6 0 7-4l-3 .4H5v-3z', '#8A99A8') +
+      path('M-7 -18h9q-.5 6 4 8l5 2q4 2 3 6H-8q-3-1-2-5z', '#E6EDF3') +
+      path('M-4 -14h5m-5 4h8M-9 0H9', 'none', 'stroke="' + ICE + '" stroke-width="1.5"');
+    var head =
+      path('M-10 -14Q-12 -5-5 -2l5 3L2 -3q7 3 10-2l.5-5 3-2-3-3-2-6z', SKIN) +
+      path('M-10 -17Q-4 -22 7 -18L3 -10q-4-5-6 0l-1 6-5-1z', INK) +
+      path('M-12 -15q-4-5 1-10 6-6 15-7 7 0 8 8l6 1q4 1 0 4l-18 3z', '#D9A441') +
+      path('M-12 -15q12-7 25-9l5 1q4 1 0 4l-18 3z', '#B3852F', 'stroke="none"') +
+      path('M-10 -23q6-6 13-6', 'none', 'stroke="#F2C874" stroke-width="1.8"') +
+      path('M9 -13h1m-2 7 3-1', 'none', 'stroke-width="1.7"');
+    function skateAt(transform) { return '<g transform="' + transform + '">' + boot + '</g>'; }
+    function headAt(transform) { return '<g transform="' + transform + '">' + head + '</g>'; }
+
+    var glide =
+      skateAt('translate(-51 -29) rotate(-49)') +
+      path('M-5 -49-20-42-47-41l-5 11q20 1 34-2L5 -38z', '#35485B') +
+      path('M-6 -49q15-2 18 9L7-26 3-15H-8l3-15-6-11z', INK) +
+      skateAt('translate(0 -2)') +
+      path('M14-77q9 1 17 9l19 8-5 7-24-5-13-9z', SHADE) +
+      path('M48-61q12 .5 11 5-1 3-8 2l-6 1z', SKIN) +
+      path('M16-74Q5-84-6-83q-12 1-27-7l3 8-6 3q13 6 24 5l16 5z', SCARF) +
+      path('M17-79q-11-5-20 8-5 9-10 14l-13 8q9 13 28 14 1-13 18-25 6-6 4-14z', COAT) +
+      path('M22-74q-3 15-23 24l-15 9q7 4 18 6 2-13 18-25 6-6 4-14z', SHADE, 'stroke="none"') +
+      path('M6-73q-12 5-23 5l-21-2-2 9q23 5 37 1l13-6z', COAT) +
+      path('M-37-69q-11-3-14 2-1 4 6 4l-2 2 8 1z', SKIN) +
+      headAt('translate(20 -71) scale(.84)') +
+      path('M9-81q7 8 17 7l-1 7q-13 2-21-8z', SCARF) +
+      path('M-3-50l-9 4', 'none', 'stroke="#7892B8" stroke-width="2"');
+
+    var transverse =
+      skateAt('translate(16 -18) rotate(36) scale(.8)') +
+      path('M-12-47 11-47l-3 12 11 7-6 11-16-10-5 13-10-3 4-20z', INK) +
+      skateAt('translate(0 -2)') +
+      path('M-4-73q-11-7-25-3l-12 9 13-2 6 3 18 1z', SCARF) +
+      path('M-13-73-33-55l6 8 20-13m15-12 23 13-4 9-22-10', COAT) +
+      path('M-34-56q-10 6-7 9 4 3 13-1zm65-3q11 5 8 9-2 3-12 0z', SKIN) +
+      path('M-13-74q13-5 25 1L9-59l6 18q-18 8-34-2l5-15z', COAT) +
+      path('M-2-67q2 16-4 29l-11-4 5-16z', SHADE, 'stroke="none"') +
+      headAt('translate(0 -71) scale(.84)') +
+      path('M-10-77q9 7 21 2l-2 8q-11 4-20-3z', SCARF);
+
+    var spin =
+      skateAt('translate(-8 -10) rotate(32) scale(.84)') +
+      path('M-9-48h19L4-28l-8 13-9-4 7-16z', '#35485B') +
+      path('M-12-46 1-48l5 14 1 19H-3l-3-16z', INK) +
+      skateAt('translate(0 -2)') +
+      path('M-10-66q-12-11-22-3l5 3-1 6q9-5 18 1z', SCARF) +
+      path('M-10-62q-11-2-18 7l6 5q6-6 14-6z', '#277881') +
+      path('M-13-68q11-7 23-1l-2 13 7 13q-15 7-32 2l5-17z', COAT) +
+      path('M5-67q-1 17 8 24-9 4-20 4 7-9 6-18z', SHADE, 'stroke="none"') +
+      headAt('translate(-1 -65) scale(.69)') +
+      path('M-9-72q8 6 16 3l1 6q-8 3-17-2z', SCARF) +
+      path('M-11-62q-10-8-13-19 2-10 15-18l5 5q-8 5-10 13l8 13z', COAT) +
+      path('M8-64q9-7 13-17-3-11-14-18l-5 5q8 6 9 13L3-70z', COAT) +
+      path('M-10-97q3-4 8-4 4 2 0 5l-4 3zM8-97q-3-4-8-4-4 2 0 5l4 3z', SKIN) +
+      path('M-4-59q2 7 0 14', 'none', 'stroke="#7892B8" stroke-width="1.8"');
+
+    function actor(markup, opacity) {
+      var el = document.createElement('div');
+      el.style.cssText = 'position:absolute;inset:0;transform-origin:50% 100%;opacity:' + opacity + ';';
+      el.innerHTML = '<svg width="100%" height="100%" viewBox="-65 -100 130 100" style="display:block;overflow:visible">' +
+        '<g stroke="' + INK + '" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">' + markup + '</g></svg>';
+      return el;
+    }
+    function lengths(points) {
+      var length = 0;
+      return points.map(function (p, i) {
+        if (i) length += distance(points[i - 1], p);
+        return length;
+      });
+    }
+
+    // ---- Geometry (viewport space, pre-scroll; the overlay itself is placed in document space) ----
+    var root = document.documentElement;
+    var vw = root.clientWidth || window.innerWidth, vh = root.clientHeight || window.innerHeight;
+    var firstLine;
+    try {
+      var rg = searchRanges[activeIndex];
+      firstLine = rg && rg.getClientRects()[0];
+    } catch (e) {}
+    // A wide or wrapped match keeps the skater at the line-height scale; Beacon Size scales the figure.
+    var line = Math.min(rect.height, (firstLine && firstLine.height) || rect.height);
+    var height = clamp(2.2 * line, 32, 100) * getBeaconScale();
+    var half = height / 2;
+    var ox = rect.left + rect.width / 2, oy = rect.top + rect.height / 2;
+    function axis(extent) { return Math.max(Math.SQRT2 * (extent / 2 + 6), extent / 2 + 12) + 4; }
+    var a = axis(rect.width), b = axis(rect.height);
+
+    var leftRoom = ox, rightRoom = vw - ox;
+    var roomierSide = rightRoom >= leftRoom ? 1 : -1;
+    // Lite plants the figure on the guide oval's end, so the end must clear the glyph box (plus the 6px margin)
+    // by the figure's half-width, which scales with Beacon Size.
+    var liteRx = Math.max(a, rect.width / 2 + 8 + 0.65 * height);
+    var side = lite && rightRoom >= liteRx + height * 0.33 + 3 ? 1 : roomierSide;
+
+    // The Lite oval stays on the guide. In Full the skater's centre follows a wider oval, projected
+    // down to the blade with room for the extended skate and arms at the corners.
+    var guideY = oy + half;
+    var cy = lite ? oy : clamp(guideY, Math.min(height + 5, vh - 12), vh - 12);
+    var rx = lite ? liteRx : Math.max(a + half, Math.SQRT2 * (rect.width / 2 + height * 0.58 + 7));
+    var ry = lite ? b : Math.max(b + half, Math.SQRT2 * (rect.height / 2 + half + 7 + Math.abs(guideY - cy)));
+    var crossing = ox + side * rx;
+    var room = (side > 0 ? rightRoom : leftRoom) - rx;
+    var lobe = clamp(room - height * 0.4, 18, height * 1.22);
+    var shear = Math.min(lobe * 0.17, 13);
+    var route = [];
+
+    function trace(count, start, end, at) {
+      var points = [];
+      for (var i = 0; i <= count; i++) points.push(at(2 * Math.PI * i / count));
+      var cum = lengths(points);
+      points.forEach(function (p, i) {
+        if (!i && route.length) return;
+        route.push({ x: p.x, y: p.y, ms: start + (end - start) * cum[i] / cum[count] });
+      });
+    }
+    if (!lite) trace(44, 0, 740, function (t) { return point(crossing + side * (lobe * (1 - Math.cos(t)) / 2 + shear * Math.sin(t)), cy + ry * Math.sin(t)); });
+    trace(76, lite ? 0 : 740, lite ? 600 : 2200, function (t) { return point(ox + side * rx * Math.cos(t), cy + ry * Math.sin(t)); });
+    var plant = route[route.length - 1];
+    function tangent(i) {
+      var p = route[Math.max(i - 1, 0)], q = route[Math.min(i + 1, route.length - 1)];
+      var len = distance(p, q) || 1;
+      return point((q.x - p.x) / len, (q.y - p.y) / len);
+    }
+
+    // ---- DOM: a viewport-sized box at the current scroll offset, clipped around the match so no paint enters its glyph box ----
+    var L = rect.left - 6, T = rect.top - 6, R = rect.right + 6, B = rect.bottom + 6;
+    var box = document.createElement('div');
+    box.className = 'oc-beacon oc-beacon-transient oc-skater';
+    box.setAttribute('aria-hidden', 'true');
+    box.style.cssText = 'position:absolute;left:' + window.scrollX + 'px;top:' + window.scrollY + 'px;width:' + vw +
+      'px;height:' + vh + 'px;overflow:hidden;pointer-events:none;z-index:2147483642;' +
+      'clip-path:polygon(evenodd,0 0,' + vw + 'px 0,' + vw + 'px ' + vh + 'px,0 ' + vh + 'px,0 0,' +
+      L + 'px ' + T + 'px,' + R + 'px ' + T + 'px,' + R + 'px ' + B + 'px,' + L + 'px ' + B + 'px,' + L + 'px ' + T + 'px);';
+    box.innerHTML = '<svg width="' + vw + '" height="' + vh + '" style="display:block;position:absolute;inset:0" fill="none">' +
+      '<g stroke-linecap="round" stroke-linejoin="round"></g></svg>';
+    var trail = box.querySelector('svg');
+    var grooves = trail.querySelector('g');
+
+    // Every Animation hangs off the box cancelBeacons() selects (rule 4); each cleans up on finish or cancel (rule 5).
+    var dur = getBeaconDuration(DUR);
+    var anims = [];
+    box.__waapiAnims = anims;
+    var gone = function () { box.remove(); };
+    // Every frame list ends at DUR (offset 1) so the held value never drifts back to the underlying style.
+    function animate(el, frames) {
+      var an = el.animate(frames.map(function (f) {
+        var kf = { offset: f[0] / DUR };
+        for (var k in f[1]) kf[k] = f[1][k];
+        return kf;
+      }), { duration: dur, fill: 'both' });
+      anims.push(an);
+      an.finished.then(gone).catch(gone);
+    }
+
+    [-2.1, 2.1].forEach(function (gap) {
+      var points = route.map(function (p, i) {
+        var heading = tangent(i);
+        return point(p.x - gap * heading.y, p.y + gap * heading.x);
+      });
+      var cum = lengths(points);
+      var length = cum[cum.length - 1];
+      var d = points.map(function (p, i) { return (i ? 'L' : 'M') + p.x.toFixed(3) + ' ' + p.y.toFixed(3); }).join(' ');
+      var dash = 'stroke-dasharray="' + length + ' ' + length + '" stroke-dashoffset="' + length + '"';
+      grooves.insertAdjacentHTML('beforeend', path(d, 'none', dash + ' stroke="' + INK + '" stroke-width="3.1"') +
+        path(d, 'none', dash + ' stroke="' + (gap < 0 ? ICE : HI) + '" stroke-width="1.35"'));
+      var reveal = route.map(function (p, i) { return [p.ms, { strokeDashoffset: px(length - cum[i]) }]; });
+      reveal.push([DUR, { strokeDashoffset: '0px' }]);
+      animate(grooves.lastElementChild.previousElementSibling, reveal);
+      animate(grooves.lastElementChild, reveal);
+    });
+
+    if (!lite) {
+      [[14, -15, 22], [29, -19, -42], [40, -8, 55], [44, 6, -19], [28, 13, 41], [13, 17, -35]].forEach(function (s, i) {
+        var shaving = document.createElement('div');
+        shaving.setAttribute('data-particle', '');
+        var size = clamp(height * (i % 2 ? 0.11 : 0.09), 4.5, 10);
+        shaving.style.cssText = 'position:absolute;left:' + px(plant.x - size / 2) + ';top:' + px(plant.y - size / 2) +
+          ';width:' + px(size) + ';height:' + px(size) + ';opacity:0;';
+        shaving.innerHTML = '<svg width="100%" height="100%" viewBox="0 0 16 16" style="overflow:visible">' +
+          path('M2 11 7 3 14 6 10 12 4 14z', ICE, 'stroke="' + INK + '" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"') +
+          path('M5 10 8 5l3 1', 'none', 'stroke="' + HI + '" stroke-width="1.8" stroke-linecap="round"') + '</svg>';
+        box.appendChild(shaving);
+        var starts = 2200 + (i % 3) * 28;
+        var burst = function (u, opacity) {
+          return { opacity: opacity, transform: translate(point(side * s[0] * u, s[1] * u)) + ' rotate(' + s[2] * u + 'deg) scale(' + (1 - u * 0.35) + ')' };
+        };
+        animate(shaving, [[0, burst(0, 0)], [starts, burst(0, 0)], [starts + 48, burst(0.3, 1)], [starts + 191, burst(0.83, 0.9)], [starts + 360, burst(1, 0)], [DUR, burst(1, 0)]]);
+      });
+    }
+
+    var skater = document.createElement('div');
+    skater.className = 'skater-figure';
+    skater.style.cssText = 'position:absolute;left:' + px(-0.65 * height) + ';top:' + px(-height) + ';width:' + px(1.3 * height) + ';height:' + px(height) + ';';
+    var spinner = actor(spin, 0);
+    if (lite) {
+      skater.style.transform = translate(plant);
+      spinner.style.transform = 'scaleX(' + side + ')';
+      animate(spinner, [[0, { opacity: 0 }], [600, { opacity: 0 }], [740, { opacity: 1 }], [2700, { opacity: 1 }], [3070, { opacity: 0 }], [DUR, { opacity: 0 }]]);
+    } else {
+      var profile = actor(glide, 1);
+      var turn = actor(transverse, 0);
+      skater.appendChild(profile);
+      skater.appendChild(turn);
+      var moves = route.map(function (p) { return [p.ms, { transform: translate(p), opacity: 1 }]; });
+      moves.push([2700, { transform: translate(plant), opacity: 1 }], [3050, { transform: translate(plant), opacity: 0 }], [DUR, { transform: translate(plant), opacity: 0 }]);
+      animate(skater, moves);
+
+      var looks = route.map(function (p, i) {
+        var motion = tangent(i);
+        var profileWeight = clamp((Math.abs(motion.x) - 0.11) / 0.42, 0, 1);
+        return { ms: p.ms, profileWeight: profileWeight, skating: clamp((2200 - p.ms) / 120, 0, 1), bank: 14 * motion.x, face: Math.sign(motion.x) || 1 };
+      });
+      animate(profile, looks.map(function (l) {
+        return [l.ms, { opacity: l.profileWeight * l.skating, transform: 'rotate(' + l.bank + 'deg) scaleX(' + l.face * (0.69 + 0.31 * l.profileWeight) + ')' }];
+      }).concat([[DUR, { opacity: 0 }]]));
+      animate(turn, looks.map(function (l) {
+        return [l.ms, { opacity: (1 - l.profileWeight) * l.skating, transform: 'rotate(' + l.bank * 0.5 + 'deg)' }];
+      }).concat([[DUR, { opacity: 0 }]]));
+
+      var spinFrames = [[0, { opacity: 0 }], [2080, { opacity: 0 }]];
+      [[2200, 1], [2270, 0.26], [2340, -1], [2410, -0.24], [2480, 1], [2540, 0.25], [2600, -0.88], [2650, -0.24], [2700, 1], [DUR, 1]].forEach(function (w) {
+        spinFrames.push([w[0], { opacity: 1, transform: 'scaleX(' + w[1] * side + ')' }]);
+      });
+      animate(spinner, spinFrames);
+    }
+    skater.appendChild(spinner);
+    box.appendChild(skater);
+    animate(trail, [[0, { opacity: 1 }], [2790, { opacity: 1 }], [3050, { opacity: 0.54 }], [DUR, { opacity: 0 }]]);
     mountOverlay(box);
   }
 
