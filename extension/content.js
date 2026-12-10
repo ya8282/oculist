@@ -877,6 +877,7 @@
     effectSkater: 'Ice Skater',
     effectPolarBear: 'Polar Bear Peek',
     effectFrost: 'Frost Frame',
+    effectCocoa: 'Cocoa Steam',
 
     // Saved-list popover (oculist-l6m.9)
     listsBtnTitle: 'Saved Lists',
@@ -1016,7 +1017,8 @@
     sled: { label: i18n.effectSled, run: animateSled, pack: 'winter' },
     skater: { label: i18n.effectSkater, run: animateSkater, pack: 'winter' },
     polarbear: { label: i18n.effectPolarBear, run: animatePolarBear, pack: 'winter' },
-    frost: { label: i18n.effectFrost, run: animateFrost, pack: 'winter' }
+    frost: { label: i18n.effectFrost, run: animateFrost, pack: 'winter' },
+    cocoa: { label: i18n.effectCocoa, run: animateCocoa, pack: 'winter' }
   };
 
   // oculist-tdj: the SINGLE place pack state (settings.enabledPacks) is read. Returns
@@ -13540,6 +13542,210 @@
         [1680, { opacity: 1, easing: 'ease-in' }], [DUR, { opacity: 0 }]] :
       [[0, { opacity: 1, easing: 'step-end' }], [SNAP, { opacity: 0 }], [DUR, { opacity: 0 }]];
     play(box.querySelector('[data-frost-frame]'), hold);
+    mountOverlay(box);
+  }
+
+  // Cocoa Steam (oculist-3eed.7), Winter pack. A mug of cocoa slides in beside the match and
+  // staggered, translucent wisps of steam rise from it, curl, widen and soften. NOT a travel effect
+  // (the mug stays put), so the rule 9 start-point cascade does not apply.
+  // Placement: the mug stands beside the match with its base at the match's bottom edge and an 8px
+  // gap, on the roomier side (mirrored when that is the right); when neither side has room it uses
+  // the clear gutter above, or below when the match is within 31px of the viewport top. The figure
+  // shrinks to the room on its side. Room is a viewport question, decided from the pre-scroll rect.
+  // A box-wide cutout over the match plus its 8px gap keeps all paint out of the glyph box.
+  // Wide match: the plume keeps the mug's natural scale; only the upper wisps drift toward the
+  // match, and they clear the match's top corner before their fuller edge crosses it.
+  // Lite drops: the mug slide, the five outer fragments and the fuller drift (seven slower, narrower
+  // wisps). It keeps the whole-box fade in and out. No filters anywhere (rule 6).
+  function animateCocoa(rect) {
+    if (!rect || rect.width === 0 || rect.height === 0) return;
+
+    var lite = !!settings.performanceMode;
+    var DUR = 2800, GAP = 8, INSET = 3;
+    var HEIGHT = 62, LEFT = 31, RIGHT = 51;
+    var FULL_WISPS = 13, FULL_FRAGMENTS = 5, LITE_WISPS = 7;
+    var INK = '#2B3A4A';
+    var outline = 'stroke="' + INK + '" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"';
+    var CURLS = [
+      [
+        'M-8 19 C-15 13-14 7-8 2 C-3-2 5-2 6-8 C7-13 0-15-5-13 C-11-11-15-14-15-19 C-11-15-7-20 1-20 C12-20 18-12 15-5 C13 3 6 5-1 8 C-6 10-8 14-8 19Z',
+        'M-8 12 C-11 2 4 0 8-6 C11-12 6-16-1-16 C8-20 15-11 10-4 C6 3-3 3-8 12Z'
+      ],
+      [
+        'M6 18 C11 10 4 8-5 4 C-16 0-19-9-10-16 C-4-21 5-18 13-21 C11-13 3-13-2-9 C-9-4 1-1 7 1 C18 6 13 16 6 18Z',
+        'M7 11 C5 3-7 6-12-3 C-16-9-8-16 0-16 C-7-12-9-7-5-4 C1 1 10 1 7 11Z'
+      ],
+      [
+        'M-2 17 C-11 14-13 8-10 3 C-8-1 0-2-2-9 C-5-17 2-23 12-18 C18-16 18-9 23-8 C13-6 12-12 7-12 C3-11 9-3 4 3 C0 8-7 10-2 17Z',
+        'M-4 12 C-9 7-3 3 0 0 C5-5-3-12 4-15 C9-17 13-14 14-11 C9-13 5-14 4-9 C4-5 9-2 4 2 C1 6-3 5-4 12Z'
+      ]
+    ];
+
+    function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
+    function translate(x, y) { return 'translate(' + x + 'px,' + y + 'px)'; }
+
+    function mug() {
+      return '<path d="M23-46 C54-56 58-17 23-16 L23-25 C44-22 47-45 26-37Z" fill="#3D7A5A" ' + outline + '/>' +
+        '<path d="M34-42 C45-45 51-36 47-28 C50-38 40-43 34-40Z" fill="#52977A"/>' +
+        '<path d="M-30-49 C-29-18-27-2 0-1 C27-1 30-17 30-49Z" fill="#3D7A5A" ' + outline + '/>' +
+        '<path d="M-7-3 Q20-11 29-42 C28-17 24-1 0-2Z" fill="#2C5B43"/>' +
+        '<path d="M-26-40 Q-24-21-20-17 Q-9-21-5-37Z" fill="#52977A"/>' +
+        '<ellipse cy="-49" rx="30" ry="12" fill="#52977A" ' + outline + '/>' +
+        '<ellipse cy="-49" rx="25.8" ry="8.2" fill="#6B4A2B" ' + outline + '/>' +
+        '<path d="M-23-49 Q-8-57 15-53 Q2-54-13-49 Q-17-47-21-47Z" fill="#895D38"/>' +
+        '<g fill="#EEF2F6" ' + outline + '>' +
+        '<path d="M-17-49 C-16-54-9-55-7-51 L-6-45 C-9-43-15-43-17-45Z"/>' +
+        '<path d="M-5-54 C-5-59 5-59 7-55 L7-49 C4-47-3-48-5-50Z"/>' +
+        '<path d="M9-47 C10-53 20-54 22-48 L21-44 C17-42 11-43 9-44Z"/>' +
+        '</g>' +
+        '<path d="M-26-45 Q-10-35 17-42 Q10-38 0-38 Q-17-38-26-45Z" fill="#95C8A4"/>' +
+        '<path d="M-24-34 Q-22-17-16-13 Q-17-22-19-30Z" fill="#88BA98" opacity=".73"/>';
+    }
+
+    // Beside the match, else the clear gutter above, else below (below first within 31px of the top).
+    function placement(r, width, height, size) {
+      var sideSize = [r.left, width - r.right].map(function (room) { return (room - GAP - INSET) * HEIGHT / (LEFT + RIGHT); });
+      var across = (width - 2 * INSET) * HEIGHT / (LEFT + RIGHT);
+      var fits = {
+        side: Math.min(Math.max(sideSize[0], sideSize[1]), (height - 2 * INSET) / 1.65),
+        above: Math.min(across, (r.top - GAP - INSET) / 1.55),
+        below: Math.min(across, (height - r.bottom - GAP - INSET) / 1.65)
+      };
+      var lanes = r.top >= 31 ? ['side', 'above', 'below'] : ['below', 'side', 'above'];
+      var kind = lanes.filter(function (lane) { return fits[lane] >= size; })[0] ||
+        lanes.reduce(function (best, lane) { return fits[lane] > fits[best] ? lane : best; });
+      size = Math.min(size, fits[kind]);
+      if (size < 16) return null;
+      var side = kind === 'side', below = kind === 'below';
+      var mirror = side ? sideSize[0] < size : r.left + r.right > width;
+      var near = mirror ? width - r.right : r.left;
+      var scale = size / HEIGHT;
+      var x = side ? near - GAP - RIGHT * scale :
+        clamp(near + 0.35 * size, INSET + LEFT * scale, width - INSET - RIGHT * scale);
+      var base = side ? clamp(r.bottom, 1.65 * size + INSET, height - INSET) :
+        below ? r.bottom + GAP + 1.65 * size : r.top - GAP;
+      return { x: x, base: base, scale: scale, size: size, side: side, below: below, mirror: mirror, near: near, kind: kind };
+    }
+
+    function wispMarkup(i, fragment, mist, sheen) {
+      if (fragment) {
+        return '<g data-particle style="transform-origin:0 0">' +
+          '<path fill="' + mist + '" d="M-9 3 C-10-2-3-6 2-5 C5-5 7-2 11-4 C9 2 3 0-2 3 C-5 5-7 5-9 3Z"/></g>';
+      }
+      var curl = CURLS[i % CURLS.length];
+      return '<g data-particle style="transform-origin:0 0">' +
+        '<path fill="' + mist + '" d="' + curl[0] + '"/>' +
+        '<path fill="' + sheen + '" d="' + curl[1] + '"/></g>';
+    }
+
+    // Keyframes for one wisp: [ms, props] pairs on the DUR timeline.
+    function steamFrames(i, p, r, width, fragment) {
+      var x = p.x, base = p.base, scale = p.scale, size = p.size, side = p.side, below = p.below, near = p.near;
+      var ceiling = below ? r.bottom + GAP : INSET;
+      var spread = Math.min((lite ? 1.08 : 1.68) * size, 88);
+      var variation = (i % 5 - 2) * (lite ? 2.2 : 3.7);
+      var source = x + 9 * scale;
+      var surface = base - 52 * scale;
+      var lift = Math.min(size * (lite ? 1.58 : 2.05), surface - ceiling - 15 * scale);
+      var start = fragment ? 830 + (i - FULL_WISPS) * 184 : 56 + i * (lite ? 232 : 122);
+      var life = fragment ? 635 : (lite ? 1130 : 1120) + (i % 3) * 58;
+      var direction = i % 2 ? 1 : -1;
+      function pose(rise, drift, curl, sway, widen, elongate, blur, opacity) {
+        // Worst-case half extents of the scaled, rotated shape (a curl reaches 23 from its origin, a fragment 11).
+        var angle = curl * Math.PI / 180, sin = Math.abs(Math.sin(angle)), cos = Math.cos(angle);
+        var ext = (fragment ? 11 : 23) * scale;
+        var reachX = ext * (widen * cos + elongate * sin), reachY = ext * (widen * sin + elongate * cos);
+        var y = surface - lift * rise;
+        if (below) y = Math.max(y, ceiling + reachY);
+        var desired = source + spread * drift + (variation * (1 + rise) + sway * direction) * scale;
+        // A wisp clears the upper corner (its whole box above the cutout) before its fuller edge crosses the match.
+        var cross = clamp((r.top - GAP - y - reachY) / (14 * scale), 0, 1);
+        var sideLimit = near - GAP - reachX;
+        var bounded = side ? Math.min(desired, sideLimit + Math.max(0, desired - sideLimit) * cross) : desired;
+        var left = Math.max(reachX + INSET, Math.min(bounded, width - INSET - reachX));
+        return {
+          opacity: opacity,
+          transform: translate(left, y) + ' rotate(' + curl * direction + 'deg) scale(' + scale * widen + ', ' + scale * elongate + ')'
+        };
+      }
+
+      var begun = fragment ? pose(0.68, 0.48, 12, 3, 0.6, 0.72, 1, 0) : pose(0, 0, 17, 1, 0.36, 0.48, 0.15, 0);
+      var rise = fragment ?
+        [[0.25, pose(0.75, 0.65, 10, 6, 1.08, 0.86, 1.35, 0.42)],
+          [1, pose(1.06, 1.08, 5, -3, 1.65, 1.03, 2.8, 0)]] :
+        [[0.18, pose(0.14, 0.01, 10, -5, 0.71, 0.85, 0.28, 0.84)],
+          [0.43, pose(0.39, 0.17, 12, 8, 1.04, 1.12, 0.63, 0.94)],
+          [0.7, pose(0.68, 0.49, 20, -6, 1.44, 0.95, 1.35, 0.73)],
+          [0.87, pose(0.88, 0.72, 11, 4, 1.64, 0.79, 1.8, 0.33)],
+          [1, pose(1, 1, 5, 0, 1.93, 0.72, 3.1, 0)]];
+      return [[0, begun], [start, begun]].concat(rise.map(function (k) { return [start + k[0] * life, k[1]]; }));
+    }
+
+    // ---- Geometry (viewport space, pre-scroll; the overlay itself is placed in document space) ----
+    var docEl = document.documentElement;
+    var vw = docEl.clientWidth || window.innerWidth, vh = docEl.clientHeight || window.innerHeight;
+    var firstLine;
+    try {
+      var rg = searchRanges[activeIndex];
+      firstLine = rg && rg.getClientRects()[0];
+    } catch (e) {}
+    // A wrapped match keeps the mug at one line's scale; Beacon Size then scales the whole figure.
+    var line = Math.min(rect.height, (firstLine && firstLine.height) || rect.height);
+    var p = placement(rect, vw, vh, Math.max(16, clamp(1.6 * line, 22, 72) * getBeaconScale()));
+    if (!p) return;
+
+    var dark = relativeLuminance(getPageBackgroundRgb()) < 0.18;
+    var mist = dark ? '#ADC5D4' : '#6D8DA8';
+    var sheen = dark ? '#F4F8F8' : '#CDDFE4';
+    var count = lite ? LITE_WISPS : FULL_WISPS + FULL_FRAGMENTS;
+    var wisps = '';
+    for (var n = 0; n < count; n++) wisps += wispMarkup(n, n >= FULL_WISPS, mist, sheen);
+
+    // ---- DOM: a viewport-sized box at the current scroll offset, with a cutout over the match plus
+    // its gap, so nothing paints in the glyph box and the box never extends the document ----
+    var L = rect.left - GAP, T = rect.top - GAP, R = rect.right + GAP, B = rect.bottom + GAP;
+    var box = document.createElement('div');
+    box.className = 'oc-beacon oc-beacon-transient oc-cocoa';
+    box.setAttribute('data-cocoa', p.kind);
+    box.setAttribute('aria-hidden', 'true');
+    box.style.cssText = 'position:absolute;left:' + window.scrollX + 'px;top:' + window.scrollY + 'px;width:' + vw +
+      'px;height:' + vh + 'px;overflow:hidden;pointer-events:none;z-index:2147483642;' +
+      'clip-path:polygon(evenodd,0 0,' + vw + 'px 0,' + vw + 'px ' + vh + 'px,0 ' + vh + 'px,0 0,' +
+      L + 'px ' + T + 'px,' + R + 'px ' + T + 'px,' + R + 'px ' + B + 'px,' + L + 'px ' + B + 'px,' + L + 'px ' + T + 'px);';
+    box.innerHTML = '<svg aria-hidden="true" width="' + vw + '" height="' + vh + '" viewBox="0 0 ' + vw + ' ' + vh +
+      '" style="display:block">' +
+      '<g' + (p.mirror ? ' transform="translate(' + vw + ' 0) scale(-1 1)"' : '') + '>' +
+      '<g class="cocoa-mug"><g transform="translate(' + p.x + ' ' + p.base + ') scale(' + p.scale + ')">' + mug() + '</g></g>' +
+      '<g class="cocoa-steam">' + wisps + '</g></g></svg>';
+
+    // Every Animation hangs off the box cancelBeacons() selects (rule 4); each cleans up on finish or cancel (rule 5).
+    var dur = getBeaconDuration(DUR);
+    var anims = [];
+    box.__waapiAnims = anims;
+    var gone = function () { box.remove(); };
+    // Every frame list ends at DUR (offset 1) so the held value never drifts back to the underlying style.
+    function play(el, frames) {
+      var last = frames[frames.length - 1];
+      if (last[0] < DUR) frames = frames.concat([[DUR, last[1]]]);
+      var an = el.animate(frames.map(function (f) {
+        return Object.assign({ offset: f[0] / DUR }, f[1]);
+      }), { duration: dur, fill: 'both' });
+      anims.push(an);
+      an.finished.then(gone).catch(gone);
+    }
+
+    play(box, [[0, { opacity: 0 }], [lite ? 220 : 115, { opacity: 1 }],
+      [lite ? 2190 : 2420, { opacity: 1 }], [DUR, { opacity: 0 }]]);
+    if (!lite) {
+      var slide = clamp(p.x - LEFT * p.scale - INSET, 0, 19);
+      play(box.querySelector('.cocoa-mug'), [
+        [0, { transform: translate(-slide, 0), easing: 'cubic-bezier(.15,.7,.25,1)' }],
+        [320, { transform: translate(0, 0) }]
+      ]);
+    }
+    box.querySelectorAll('[data-particle]').forEach(function (wisp, i) {
+      play(wisp, steamFrames(i, p, rect, vw, i >= FULL_WISPS));
+    });
     mountOverlay(box);
   }
 
